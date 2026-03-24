@@ -1,0 +1,121 @@
+---
+title: validate
+description: Run the validation pipeline on one or all templates, external templates, and recipes to check metadata correctness, template alignment, and license compliance.
+---
+
+The `validate` command checks the health of template definitions without rendering any output documents. It is used in CI to catch drift between metadata and template files before they reach users.
+
+## Syntax
+
+```bash
+open-agreements validate [template-id] [options]
+```
+
+## Arguments
+
+<ParamField path="template-id" type="string">
+  Optional. The ID of a single template, external template, or recipe to validate. When omitted, all templates across all three content types are validated.
+</ParamField>
+
+## Options
+
+<ParamField query="--strict" type="boolean">
+  Treat warnings (scaffold recipes, missing optional files) as errors. Exits with a non-zero code if any warning is emitted.
+</ParamField>
+
+## What it checks
+
+The validation pipeline runs three checks for each template:
+
+### Metadata check
+
+Verifies the `metadata.yaml` file conforms to the expected schema. This catches typos in field names, missing required keys, and invalid values.
+
+```
+  PASS metadata
+```
+
+### Template alignment check
+
+Verifies that all `{tag}` placeholders in the DOCX file correspond to fields declared in `metadata.yaml`, and that all declared fields have a matching placeholder in the DOCX. This ensures the template and its metadata are in sync.
+
+```
+  PASS template
+  WARN template: field "optional_note" declared in metadata but not found in DOCX
+```
+
+### License check
+
+Verifies that required license and attribution fields are present, and that source URLs resolve to the declared license type.
+
+```
+  PASS license
+```
+
+Recipe validation additionally checks that the recipe directory has the expected files (`replacements.json`, `clean.json`, and so on) and that all replacement tags are consistent with the source document's bracketed placeholders.
+
+## Examples
+
+<CodeGroup>
+
+```bash Validate all templates
+open-agreements validate
+```
+
+```bash Validate a single template
+open-agreements validate common-paper-mutual-nda
+```
+
+```bash Validate a recipe
+open-agreements validate nvca-stock-purchase-agreement
+```
+
+```bash Strict mode (warnings become errors)
+open-agreements validate --strict
+```
+
+</CodeGroup>
+
+## Sample output
+
+```
+Validating template: common-paper-mutual-nda
+  PASS metadata
+  PASS template
+  PASS license
+
+Validating template: bonterms-cloud-terms-v1
+  PASS metadata
+  PASS template
+  PASS license
+
+Validating recipe: nvca-stock-purchase-agreement
+  PASS (scaffold)
+
+3 template(s) validated.
+1 recipe(s) validated.
+Validation PASSED
+```
+
+When validation fails:
+
+```
+Validating template: my-template
+  FAIL metadata: missing required field "license"
+  FAIL template: placeholder {party_name} in DOCX not declared in metadata
+  PASS license
+
+1 template(s) validated.
+Validation FAILED
+```
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | All checks passed |
+| `1` | One or more checks failed; or template ID not found |
+
+<Info>
+  Scaffold recipes — recipes whose DOCX source has not yet been downloaded — show `PASS (scaffold)` and do not count as failures under normal mode. Use `--strict` to treat scaffolds as errors.
+</Info>

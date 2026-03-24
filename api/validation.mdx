@@ -1,0 +1,326 @@
+---
+title: "Validation"
+description: "Validate template directories, licenses, rendered output, recipe structure, and external templates."
+---
+
+The validation module provides standalone functions for auditing template directories and rendered output. These functions are used by the CLI `validate` commands and can be called directly from application code.
+
+---
+
+## validateTemplate
+
+```typescript
+function validateTemplate(templateDir: string, templateId: string): TemplateValidationResult
+```
+
+Cross-checks a template's `metadata.yaml` field definitions against the `{placeholders}` in `template.docx`.
+
+- For templates with `replacements.json`: validates that replacement keys exist in the DOCX and that replacement values only inject fields declared in metadata.
+- For plain templates: scans `{tag}` tokens in the DOCX and checks for mismatches with metadata.
+- Rejects unsafe template control tags (`{#if}`, `{/if}`, `{>partial}`, etc.) that could execute arbitrary code.
+
+<ParamField path="templateDir" type="string" required>
+  Path to the template directory.
+</ParamField>
+
+<ParamField path="templateId" type="string" required>
+  Identifier used in result output (typically the directory basename).
+</ParamField>
+
+### Return value
+
+```typescript
+interface TemplateValidationResult {
+  templateId: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+```
+
+<ResponseField name="templateId" type="string">The `templateId` argument passed in.</ResponseField>
+<ResponseField name="valid" type="boolean">`true` when `errors` is empty.</ResponseField>
+<ResponseField name="errors" type="string[]">Fatal validation failures. A non-empty array means the template will likely fail at fill time.</ResponseField>
+<ResponseField name="warnings" type="string[]">Non-fatal notices. Common warnings: field in metadata not found in DOCX (usually a computed/display field).</ResponseField>
+
+### Example
+
+```typescript
+import { validateTemplate } from 'open-agreements';
+
+const result = validateTemplate('./templates/my-template', 'my-template');
+if (!result.valid) {
+  console.error('Template errors:');
+  result.errors.forEach(e => console.error(' -', e));
+}
+result.warnings.forEach(w => console.warn('Warning:', w));
+```
+
+---
+
+## validateLicense
+
+```typescript
+function validateLicense(templateDir: string, templateId: string): LicenseValidationResult
+```
+
+Checks that the template's license metadata satisfies attribution requirements.
+
+- `CC-BY-4.0` and `CC-BY-ND-4.0` require a non-empty `attribution_text`.
+- `CC0-1.0` has no attribution requirement.
+
+<ParamField path="templateDir" type="string" required>
+  Path to the template directory.
+</ParamField>
+
+<ParamField path="templateId" type="string" required>
+  Identifier used in the result.
+</ParamField>
+
+### Return value
+
+```typescript
+interface LicenseValidationResult {
+  templateId: string;
+  valid: boolean;
+  errors: string[];
+}
+```
+
+### Example
+
+```typescript
+import { validateLicense } from 'open-agreements';
+
+const result = validateLicense('./templates/bonterms-cloud', 'bonterms-cloud');
+console.log(result.valid); // true if attribution is present
+```
+
+---
+
+## validateOutput
+
+```typescript
+function validateOutput(
+  sourceDocxPath: string,
+  outputDocxPath: string
+): OutputValidationResult
+```
+
+Verifies that a rendered DOCX preserves the heading structure of the source template. Heading count mismatch indicates that a conditional block incorrectly removed or duplicated content.
+
+<ParamField path="sourceDocxPath" type="string" required>
+  Path to the original (pre-fill) template DOCX.
+</ParamField>
+
+<ParamField path="outputDocxPath" type="string" required>
+  Path to the filled output DOCX.
+</ParamField>
+
+### Return value
+
+```typescript
+interface OutputValidationResult {
+  valid: boolean;
+  errors: string[];
+  sourceHeadingCount: number;
+  outputHeadingCount: number;
+}
+```
+
+<ResponseField name="valid" type="boolean">`true` when heading counts match.</ResponseField>
+<ResponseField name="errors" type="string[]">Error messages if heading counts differ.</ResponseField>
+<ResponseField name="sourceHeadingCount" type="number">Number of heading-styled paragraphs in the source DOCX.</ResponseField>
+<ResponseField name="outputHeadingCount" type="number">Number of heading-styled paragraphs in the output DOCX.</ResponseField>
+
+### Example
+
+```typescript
+import { validateOutput } from 'open-agreements';
+
+const result = validateOutput(
+  './templates/my-template/template.docx',
+  './output/filled.docx'
+);
+if (!result.valid) {
+  console.error(result.errors);
+  console.log(`Source: ${result.sourceHeadingCount} headings`);
+  console.log(`Output: ${result.outputHeadingCount} headings`);
+}
+```
+
+---
+
+## validateRecipe
+
+```typescript
+function validateRecipe(
+  recipeDir: string,
+  recipeId: string,
+  options?: { strict?: boolean }
+): RecipeValidationResult
+```
+
+Validates a recipe directory structure:
+
+- Ensures no `.docx` files are committed (copyrighted content must not be stored)
+- Validates `metadata.yaml` against `RecipeMetadataSchema`
+- Detects scaffold recipes (metadata-only, no `replacements.json`)
+- Validates `replacements.json`: values must contain `{identifier}` tags, no unsafe control tags, no self-referential infinite loops
+- Validates `clean.json` and `normalize.json` if present
+- Checks for conflicts between `computed.json` fields and metadata defaults
+
+<ParamField path="recipeDir" type="string" required>
+  Path to the recipe directory.
+</ParamField>
+
+<ParamField path="recipeId" type="string" required>
+  Identifier for the recipe (used in result output).
+</ParamField>
+
+<ParamField path="options.strict" type="boolean">
+  When `true`, scaffold recipes (metadata-only) are reported as errors instead of warnings. Defaults to `false`.
+</ParamField>
+
+### Return value
+
+```typescript
+interface RecipeValidationResult {
+  recipeId: string;
+  valid: boolean;
+  scaffold: boolean;
+  errors: string[];
+  warnings: string[];
+}
+```
+
+<ResponseField name="recipeId" type="string">The `recipeId` argument.</ResponseField>
+<ResponseField name="valid" type="boolean">`true` when `errors` is empty.</ResponseField>
+<ResponseField name="scaffold" type="boolean">`true` when the recipe has only `metadata.yaml` and no `replacements.json`.</ResponseField>
+<ResponseField name="errors" type="string[]">Fatal errors.</ResponseField>
+<ResponseField name="warnings" type="string[]">Non-fatal notices (e.g. missing `source_sha256`).</ResponseField>
+
+### Example
+
+```typescript
+import { validateRecipe } from 'open-agreements';
+
+const result = validateRecipe('./recipes/nvca-term-sheet', 'nvca-term-sheet', { strict: true });
+if (result.scaffold) {
+  console.warn('Recipe is a scaffold — not runnable');
+}
+```
+
+---
+
+## validateExternal
+
+```typescript
+function validateExternal(
+  externalDir: string,
+  externalId: string
+): ExternalValidationResult
+```
+
+Validates an external template directory:
+
+- Validates `metadata.yaml` against `ExternalMetadataSchema`
+- Confirms `template.docx` exists
+- Verifies the DOCX SHA-256 matches `source_sha256` in metadata
+- Validates `replacements.json` syntax and field coverage
+- Validates `clean.json` if present
+
+<ParamField path="externalDir" type="string" required>
+  Path to the external template directory.
+</ParamField>
+
+<ParamField path="externalId" type="string" required>
+  Identifier for the external template.
+</ParamField>
+
+### Return value
+
+```typescript
+interface ExternalValidationResult {
+  externalId: string;
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+```
+
+---
+
+## assessScanMetadataCoverage
+
+```typescript
+function assessScanMetadataCoverage(
+  input: ScanMetadataCoverageInput
+): ScanMetadataCoverageReport
+```
+
+Compares a list of short `[Bracketed Placeholder]` strings discovered by scanning a source document against the metadata field coverage inferred from a `replacements.json` map. Used to verify that every placeholder in the source document is handled by some replacement rule.
+
+### Parameters
+
+```typescript
+interface ScanMetadataCoverageInput {
+  scannedShortPlaceholders: string[];       // e.g. ['[Company Name]', '[Date]']
+  metadataFields: string[];                 // field names from metadata
+  replacements: Record<string, ReplacementValue>;
+  extraCoveredFields?: string[];            // fields covered outside replacements
+  ignoredPlaceholders?: string[];           // placeholders to skip
+}
+```
+
+<ParamField path="input.scannedShortPlaceholders" type="string[]" required>
+  Bracketed placeholder strings found by scanning the source DOCX (e.g. `['[Company Name]', '[Effective Date]']`).
+</ParamField>
+
+<ParamField path="input.metadataFields" type="string[]" required>
+  Field name strings from `metadata.fields`.
+</ParamField>
+
+<ParamField path="input.replacements" type="Record<string, ReplacementValue>" required>
+  The recipe or external template's `replacements.json` content.
+</ParamField>
+
+<ParamField path="input.extraCoveredFields" type="string[]">
+  Additional field names considered covered (e.g. fields set by `computed.json`).
+</ParamField>
+
+<ParamField path="input.ignoredPlaceholders" type="string[]">
+  Placeholder strings to exclude from coverage analysis.
+</ParamField>
+
+### Return value
+
+```typescript
+interface ScanMetadataCoverageReport {
+  coveredShortPlaceholders: string[];
+  uncoveredShortPlaceholders: string[];
+  ignoredShortPlaceholders: string[];
+  placeholderToFields: Record<string, string[]>;
+  mappedFieldsNotInMetadata: string[];
+  metadataFieldsWithoutPlaceholderCoverage: string[];
+}
+```
+
+<ResponseField name="coveredShortPlaceholders" type="string[]">
+  Placeholders that have at least one replacement rule mapping them to a metadata field.
+</ResponseField>
+<ResponseField name="uncoveredShortPlaceholders" type="string[]">
+  Placeholders with no matching replacement rule. These will remain unfilled.
+</ResponseField>
+<ResponseField name="ignoredShortPlaceholders" type="string[]">
+  Placeholders from `ignoredPlaceholders` that were skipped.
+</ResponseField>
+<ResponseField name="placeholderToFields" type="Record<string, string[]>">
+  Map from placeholder text to the metadata field names it maps to.
+</ResponseField>
+<ResponseField name="mappedFieldsNotInMetadata" type="string[]">
+  Field names referenced in `replacements.json` values but absent from `metadataFields`.
+</ResponseField>
+<ResponseField name="metadataFieldsWithoutPlaceholderCoverage" type="string[]">
+  Metadata field names that are not reached by any placeholder → replacement → field chain.
+</ResponseField>

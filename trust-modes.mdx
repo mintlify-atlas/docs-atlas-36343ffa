@@ -1,0 +1,47 @@
+---
+title: Trust modes
+description: Understand local vs hosted execution in OpenAgreements and choose the right mode for your document sensitivity and workflow.
+---
+
+OpenAgreements supports two execution modes with different trust boundaries. No single mode is globally recommended — choose based on document sensitivity, internal policy, and workflow speed needs.
+
+## Quick decision guide
+
+- **Sensitive documents** — use local execution. Your document content never leaves your machine.
+- **Convenience** — use the hosted connector. Fastest setup in Claude, no local install required.
+
+## Data-flow comparison
+
+| | Local execution | Hosted connector |
+|-|-----------------|------------------|
+| **Where processing runs** | Your machine | `openagreements.ai` server |
+| **What leaves your device** | Nothing from the document. Normal network traffic for `npx` install or NVCA recipe downloads. | Agreement request and response content sent to the hosted endpoint |
+| **Logging / retention surface** | Local machine artifacts and any shell/tooling logs you configure | Hosted service logs and client/provider logs outside your local execution path |
+| **Recommended use cases** | Sensitive workflows, internal review paths requiring local processing control | Quick evaluation, first-time setup, convenience in Claude |
+| **Not recommended for** | Teams that prioritize fastest hosted setup over local runtime control | High-sensitivity documents when policy requires local-only processing |
+
+## Local execution
+
+Local execution covers three equivalent invocation methods — all processing runs on your machine:
+
+- `npx -y open-agreements@latest` — zero-install, downloads on demand
+- `npm install -g open-agreements` then `open-agreements` — global install
+- Stdio MCP package (`@open-agreements/contract-templates-mcp`) — local MCP server for Gemini/Cursor flows
+
+<Note>
+  NVCA recipe templates download source DOCX files from nvca.org at runtime. This is a normal package/source download you initiate — the transformation and filling still happen locally.
+</Note>
+
+## Hosted connector
+
+The hosted connector is a remote MCP endpoint at `https://openagreements.ai/api/mcp`. Configure it in Claude or Cursor to get template filling without any local installation.
+
+<Warning>
+  When using the hosted connector, agreement content is transmitted to and processed on the hosted server. Verify the [Privacy Policy](https://usejunior.com/privacy_policy) before using with sensitive documents. No filled documents are stored after the response is returned.
+</Warning>
+
+## Verifying your mode
+
+To confirm you are running locally, check that your MCP config or shell invocation references `npx` or a local binary path — not `https://openagreements.ai/api/mcp`.
+
+For the hosted connector, the endpoint URL in your MCP config will be `https://openagreements.ai/api/mcp`.

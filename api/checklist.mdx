@@ -1,0 +1,362 @@
+---
+title: "Closing checklist"
+description: "Build, validate, patch, and import closing checklists for transaction management."
+---
+
+The closing checklist module provides a structured data model and patch system for managing deal closing checklists. Checklists track documents, action items, and issues across the four stages of a transaction: pre-signing, signing, closing, and post-closing.
+
+Patches use a validated RFC 6902-style operation model: patches are first dry-run validated, then applied with revision-conflict detection and idempotency guarantees.
+
+---
+
+## buildChecklistTemplateContext
+
+```typescript
+function buildChecklistTemplateContext(data: unknown): ChecklistTemplateContext
+```
+
+Transforms a `ClosingChecklist` object into a flat template context for rendering a closing-checklist DOCX. Validates and parses `data` using `ClosingChecklistSchema` internally.
+
+Output rows are organized by stage (PRE-SIGNING → SIGNING → CLOSING → POST-CLOSING) with sub-rows for citations, signatories, linked actions, and linked issues.
+
+<ParamField path="data" type="unknown" required>
+  Raw checklist data. Parsed and validated against `ClosingChecklistSchema`. Throws a Zod validation error if the schema fails.
+</ParamField>
+
+### Return value
+
+```typescript
+interface ChecklistTemplateContext {
+  deal_name: string;
+  updated_at: string;
+  documents: TemplateDocumentRow[];
+  action_items: TemplateActionRow[];
+  open_issues: TemplateIssueRow[];
+}
+```
+
+<ResponseField name="deal_name" type="string">Deal name from the checklist.</ResponseField>
+<ResponseField name="updated_at" type="string">Last-updated timestamp string.</ResponseField>
+<ResponseField name="documents" type="TemplateDocumentRow[]">
+  Flat ordered list of rows for the 5-column Documents table (stage headings + entries + sub-rows).
+  <Expandable title="TemplateDocumentRow properties">
+    <ResponseField name="entry_id" type="string">Entry ID, or empty string for heading/sub-rows.</ResponseField>
+    <ResponseField name="title" type="string">Display title (indented for sub-rows).</ResponseField>
+    <ResponseField name="link" type="string">Primary document link, or empty string.</ResponseField>
+    <ResponseField name="status" type="string">Human-readable status label.</ResponseField>
+    <ResponseField name="responsible" type="string">Responsible party in `"Entity (Individual)"` format.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="action_items" type="TemplateActionRow[]">
+  Unlinked action items for the Actions table.
+  <Expandable title="TemplateActionRow properties">
+    <ResponseField name="item_id" type="string">Action item ID.</ResponseField>
+    <ResponseField name="description" type="string">Action description.</ResponseField>
+    <ResponseField name="status" type="string">Human-readable status.</ResponseField>
+    <ResponseField name="assigned_to" type="string">Assigned individual/org.</ResponseField>
+    <ResponseField name="due_date" type="string">Due date string, or empty.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="open_issues" type="TemplateIssueRow[]">
+  Unlinked issues for the Issues table.
+  <Expandable title="TemplateIssueRow properties">
+    <ResponseField name="issue_id" type="string">Issue ID.</ResponseField>
+    <ResponseField name="title" type="string">Issue title.</ResponseField>
+    <ResponseField name="status" type="string">Human-readable status.</ResponseField>
+    <ResponseField name="summary" type="string">Issue summary, or empty.</ResponseField>
+    <ResponseField name="citation" type="string">Latest citation text, or empty.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## validateChecklistPatch
+
+```typescript
+function validateChecklistPatch(
+  input: ValidateChecklistPatchInput
+): Promise<ChecklistPatchValidationResult>
+```
+
+Dry-run validates a patch envelope against the current checklist state. Simulates all operations in a clone, verifies the post-patch checklist passes schema validation, and stores a `ChecklistPatchValidationArtifact` in the validation store.
+
+The validation artifact expires after `CHECKLIST_PATCH_VALIDATION_TTL_MS` (10 minutes by default) and must be referenced by `validation_id` when calling `applyChecklistPatch`.
+
+```typescript
+interface ValidateChecklistPatchInput {
+  checklist_id: string;
+  checklist: unknown;
+  current_revision: number;
+  patch: unknown;
+  now_ms?: number;
+  validation_ttl_ms?: number;
+  store?: ChecklistPatchValidationStore;
+}
+```
+
+<ParamField path="input.checklist_id" type="string" required>Unique identifier for the checklist.</ParamField>
+<ParamField path="input.checklist" type="unknown" required>Current checklist state. Validated against `ClosingChecklistSchema`.</ParamField>
+<ParamField path="input.current_revision" type="number" required>Current revision number. Must match `patch.expected_revision`.</ParamField>
+<ParamField path="input.patch" type="unknown" required>Patch envelope. Validated against `ChecklistPatchEnvelopeSchema`.</ParamField>
+<ParamField path="input.now_ms" type="number">Override for current timestamp (for testing).</ParamField>
+<ParamField path="input.validation_ttl_ms" type="number">Override for artifact TTL in milliseconds. Defaults to `CHECKLIST_PATCH_VALIDATION_TTL_MS` (600,000 ms).</ParamField>
+<ParamField path="input.store" type="ChecklistPatchValidationStore">Override the validation store. Defaults to the module-level in-memory store.</ParamField>
+
+### Return value
+
+`ChecklistPatchValidationResult` is a discriminated union:
+
+```typescript
+type ChecklistPatchValidationResult =
+  | ChecklistPatchValidationSuccess
+  | ChecklistPatchValidationFailure;
+```
+
+**On success:**
+```typescript
+interface ChecklistPatchValidationSuccess {
+  ok: true;
+  validation_id: string;           // Use this in applyChecklistPatch
+  patch_hash: string;
+  patch: ChecklistPatchEnvelope;
+  resolved_operations: ResolvedChecklistPatchOperation[];
+  resulting_state_valid: true;
+  artifact_expires_at_ms: number;
+}
+```
+
+**On failure:**
+```typescript
+interface ChecklistPatchValidationFailure {
+  ok: false;
+  diagnostics: ChecklistPatchValidationDiagnostic[];
+  patch?: ChecklistPatchEnvelope;
+  resolved_operations: ResolvedChecklistPatchOperation[];
+}
+```
+
+---
+
+## applyChecklistPatch
+
+```typescript
+function applyChecklistPatch(
+  input: ApplyChecklistPatchInput
+): Promise<ChecklistPatchApplyResult>
+```
+
+Applies a pre-validated patch to a checklist. Requires a `validation_id` from a prior `validateChecklistPatch` call. Enforces revision conflict detection, idempotency (same `patch_id` + `patch_hash` returns success without re-applying), and patch ID uniqueness.
+
+Supports two modes via `patch.mode`:
+- **`APPLY`** (default): Applies the patch and increments the revision.
+- **`PROPOSED`**: Records the patch as a proposal without mutating the checklist.
+
+```typescript
+interface ApplyChecklistPatchInput {
+  checklist_id: string;
+  checklist: unknown;
+  current_revision: number;
+  request: unknown;                         // ChecklistPatchApplyRequest
+  now_ms?: number;
+  validation_store?: ChecklistPatchValidationStore;
+  applied_patch_store?: ChecklistAppliedPatchStore;
+  proposed_patch_store?: ChecklistProposedPatchStore;
+}
+```
+
+### Return value
+
+`ChecklistPatchApplyResult` is a discriminated union:
+
+```typescript
+type ChecklistPatchApplyResult =
+  | ChecklistPatchApplySuccess
+  | ChecklistPatchApplyFailure;
+```
+
+```typescript
+interface ChecklistPatchApplySuccess {
+  ok: true;
+  checklist: ClosingChecklist;      // Updated checklist state (mode=APPLY) or unchanged (mode=PROPOSED)
+  previous_revision: number;
+  new_revision: number;
+  patch_id: string;
+  patch_hash: string;
+  idempotent_replay: boolean;       // true if this patch was already applied
+  mode: 'APPLY' | 'PROPOSED';
+  applied: boolean;                 // false for idempotent replays and PROPOSED mode
+  resolved_operations: ResolvedChecklistPatchOperation[];
+}
+```
+
+---
+
+## importChecklistFromDocx
+
+```typescript
+function importChecklistFromDocx(options: DocxImportOptions): DocxImportOutcome
+```
+
+Parses a rendered closing-checklist DOCX and produces a `ChecklistPatchEnvelope` representing the differences between the DOCX state and the canonical checklist. Editable columns: status, title, link, responsible party, assigned-to, due date, summary.
+
+```typescript
+interface DocxImportOptions {
+  docxBuffer: Buffer;
+  canonicalChecklist: ClosingChecklist;
+  checklistId: string;
+  currentRevision: number;
+}
+```
+
+<ParamField path="options.docxBuffer" type="Buffer" required>DOCX file content as a Node.js Buffer.</ParamField>
+<ParamField path="options.canonicalChecklist" type="ClosingChecklist" required>The current canonical checklist state for comparison.</ParamField>
+<ParamField path="options.checklistId" type="string" required>Checklist identifier (used in the generated `patch_id`).</ParamField>
+<ParamField path="options.currentRevision" type="number" required>Current revision number (embedded in the patch envelope's `expected_revision`).</ParamField>
+
+### Return value
+
+```typescript
+type DocxImportOutcome = DocxImportResult | DocxImportFailure;
+
+interface DocxImportResult {
+  ok: true;
+  patch: ChecklistPatchEnvelope | null;  // null when no changes detected
+  warnings: DocxImportWarning[];
+  summary: DocxImportSummary;
+}
+
+interface DocxImportFailure {
+  ok: false;
+  error_code: DocxImportErrorCode;
+  message: string;
+}
+```
+
+`DocxImportErrorCode` values: `TABLE_NOT_FOUND`, `MERGED_CELLS`, `PARSE_FAILED`, `VERSION_MISMATCH`, `ID_COLUMN_MISSING`.
+
+---
+
+## computeChecklistPatchHash
+
+```typescript
+function computeChecklistPatchHash(patch: ChecklistPatchEnvelope): string
+```
+
+Computes a deterministic SHA-256 hex hash of a patch envelope. The hash covers `patch_id`, `expected_revision`, `mode`, `source_event`, and the structural content of each operation (`op`, `path`, `value`). Used for idempotency checks in `applyChecklistPatch`.
+
+---
+
+## Schemas and enums
+
+### ClosingChecklistSchema
+
+Top-level Zod schema for the `ClosingChecklist` type. Enforces:
+- Record key matches item ID for all collections
+- No prototype pollution keys (`__proto__`, `constructor`, `prototype`)
+- `document_id` references in entries are valid
+- Parent entry references are valid and in the same stage
+- `related_document_ids` in actions and issues reference valid documents
+
+### ChecklistPatchEnvelopeSchema
+
+```typescript
+interface ChecklistPatchEnvelope {
+  patch_id: string;                         // Unique patch identifier
+  expected_revision: number;                // Must match current_revision at apply time
+  mode: 'APPLY' | 'PROPOSED';              // Defaults to 'APPLY'
+  source_event?: ChecklistPatchSourceEvent; // Optional provenance metadata
+  operations: ChecklistPatchOperation[];    // At least one operation required
+}
+```
+
+Each `ChecklistPatchOperation` is a restricted RFC 6902 operation:
+
+```typescript
+interface ChecklistPatchOperation {
+  op: 'add' | 'replace' | 'remove';
+  path: string;  // JSON Pointer (e.g. "/checklist_entries/E-001/status")
+  value?: unknown;  // Required for add/replace, must be absent for remove
+  rationale?: string;
+  source?: string;
+}
+```
+
+### ChecklistStageEnum
+
+```typescript
+// 'PRE_SIGNING' | 'SIGNING' | 'CLOSING' | 'POST_CLOSING'
+```
+
+### ChecklistEntryStatusEnum
+
+```typescript
+// 'NOT_STARTED' | 'DRAFT' | 'CIRCULATED' | 'FORM_FINAL' |
+// 'PARTIALLY_SIGNED' | 'FULLY_EXECUTED' | 'DELIVERED' | 'FILED_OR_RECORDED'
+```
+
+### Other enums
+
+| Enum | Values |
+|------|--------|
+| `ChecklistItemStatusEnum` | `NOT_STARTED`, `IN_PROGRESS`, `COMPLETED`, `ON_HOLD` |
+| `IssueStatusEnum` | `OPEN`, `CLOSED` |
+| `SignatoryStatusEnum` | `PENDING`, `RECEIVED`, `N_A` |
+| `ChecklistPatchModeEnum` | `APPLY`, `PROPOSED` |
+
+---
+
+## Full workflow example
+
+```typescript
+import {
+  validateChecklistPatch,
+  applyChecklistPatch,
+  computeChecklistPatchHash,
+  ClosingChecklistSchema,
+} from 'open-agreements';
+
+const checklist = ClosingChecklistSchema.parse(rawData);
+const currentRevision = 3;
+
+// 1. Construct a patch
+const patch = {
+  patch_id: 'patch-update-e001-status',
+  expected_revision: currentRevision,
+  mode: 'APPLY' as const,
+  operations: [{
+    op: 'replace' as const,
+    path: '/checklist_entries/E-001/status',
+    value: 'FULLY_EXECUTED',
+    rationale: 'All parties have signed',
+  }],
+};
+
+// 2. Validate
+const validation = await validateChecklistPatch({
+  checklist_id: 'deal-123',
+  checklist,
+  current_revision: currentRevision,
+  patch,
+});
+
+if (!validation.ok) {
+  console.error('Validation failed:', validation.diagnostics);
+  process.exit(1);
+}
+
+// 3. Apply
+const applyResult = await applyChecklistPatch({
+  checklist_id: 'deal-123',
+  checklist,
+  current_revision: currentRevision,
+  request: {
+    validation_id: validation.validation_id,
+    patch,
+  },
+});
+
+if (applyResult.ok) {
+  console.log('New revision:', applyResult.new_revision);
+  console.log('Updated checklist:', applyResult.checklist);
+}
+```

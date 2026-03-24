@@ -1,0 +1,129 @@
+---
+title: scan
+description: Inspect a DOCX file for bracketed placeholders, classify them as fill-in fields or alternative clauses, and optionally generate a draft replacements.json.
+---
+
+The `scan` command parses a DOCX file and reports every `[bracketed]` placeholder found in the document body, headers, footers, and endnotes. It classifies placeholders as short fill-in fields or long alternative clauses, reports footnote counts, and can generate a draft `replacements.json` file to bootstrap a new recipe.
+
+## Syntax
+
+```bash
+open-agreements scan <docx> [options]
+```
+
+## Arguments
+
+<ParamField path="docx" type="string" required>
+  Path to the DOCX file to scan.
+</ParamField>
+
+## Options
+
+<ParamField query="--output-replacements <path>" type="string">
+  Write a draft `replacements.json` file mapping each short placeholder to a `{tag}` token. Use this to bootstrap the replacements file when creating a new recipe.
+</ParamField>
+
+## What it reports
+
+| Item | Description |
+|------|-------------|
+| **Short placeholders** | Brackets whose content is 80 characters or fewer. These are fill-in fields that will be replaced by recipe `{tag}` tokens. |
+| **Long clauses / alternatives** | Brackets whose content exceeds 80 characters. These are typically full alternative clause options and are skipped by the recipe pipeline. |
+| **Footnotes** | Count of explanatory footnotes in the document (separators excluded). Footnotes contain expert drafting commentary and are removed during the `recipe clean` stage. |
+| **Underscore blanks** | Count of `___` runs, which are fill-in blanks using underscores rather than brackets. |
+
+The scan covers all general OOXML text parts: the main document body, headers, footers, and endnotes. Placeholders found outside the main document body are annotated with their part name.
+
+## Examples
+
+<CodeGroup>
+
+```bash Scan a DOCX file
+open-agreements scan source.docx
+```
+
+```bash Scan and generate a draft replacements file
+open-agreements scan source.docx --output-replacements replacements.json
+```
+
+</CodeGroup>
+
+## Sample output
+
+```
+=== Scan of source.docx ===
+Parts scanned: document.xml + 2 additional (header1.xml, footer1.xml)
+
+Short placeholders (8):
+  [Company Name]
+  [Date]
+  [Employee Name]
+  [Title]
+  [Start Date]
+  [Annual Salary]
+  [Governing Law]  (also in: header1.xml)
+  [Jurisdiction]
+
+Long clauses/alternatives (3) — skipped by recipe:
+  [ALTERNATIVE: The Employee may be required to relocate...]
+  [OPTION A: Equity vesting commences on the Start Date...]
+  [OPTION B: Equity vesting is subject to a 12-month cliff...]
+
+Footnotes: 14 explanatory footnote(s)
+Underscore blanks: 2 occurrence(s)
+
+Draft replacements written to: replacements.json
+```
+
+### Generated replacements.json
+
+The `--output-replacements` flag produces a JSON object mapping each short placeholder (as it appears in the document) to a `{snake_case_tag}` token:
+
+```json
+{
+  "[Company Name]": "{company_name}",
+  "[Date]": "{date}",
+  "[Employee Name]": "{employee_name}",
+  "[Title]": "{title}",
+  "[Start Date]": "{start_date}",
+  "[Annual Salary]": "{annual_salary}",
+  "[Governing Law]": "{governing_law}",
+  "[Jurisdiction]": "{jurisdiction}"
+}
+```
+
+Edit the generated file to adjust tag names before using it with `recipe patch`.
+
+## Typical workflow for new recipes
+
+<Steps>
+  <Step title="Download the source document">
+    Obtain the original DOCX from the publisher (for example, from nvca.org).
+  </Step>
+
+  <Step title="Scan for placeholders">
+    ```bash
+    open-agreements scan source.docx --output-replacements replacements.json
+    ```
+  </Step>
+
+  <Step title="Edit replacements.json">
+    Review the generated `replacements.json` and adjust tag names to match your metadata field names.
+  </Step>
+
+  <Step title="Clean the document">
+    ```bash
+    open-agreements recipe clean source.docx -o cleaned.docx --recipe my-recipe
+    ```
+  </Step>
+
+  <Step title="Patch the cleaned document">
+    ```bash
+    open-agreements recipe patch cleaned.docx -o patched.docx --recipe my-recipe
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+  Run `scan` before `recipe clean` so you have a baseline count of placeholders to verify against after patching.
+</Tip>

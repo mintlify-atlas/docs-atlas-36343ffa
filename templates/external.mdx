@@ -1,0 +1,106 @@
+---
+title: "External templates (Y Combinator SAFEs)"
+description: "Four Y Combinator Post-Money SAFEs vendored unchanged under CC BY-ND 4.0. Fill in deal terms and produce a signable DOCX."
+---
+
+OpenAgreements includes all four Y Combinator Post-Money SAFE variants, vendored verbatim from [ycombinator.com/documents](https://www.ycombinator.com/documents). These templates are licensed under [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/), which does not permit derivatives.
+
+## License and derivatives
+
+<Warning>
+  CC BY-ND 4.0 does not allow derivative works. The `template.docx` files are committed and distributed unchanged. The filled DOCX output is a transient derivative generated on your machine — it is not committed or redistributed by OpenAgreements.
+</Warning>
+
+What this means in practice:
+
+- OpenAgreements ships the original unmodified YC DOCX files.
+- You fill in your deal terms locally and get a completed document.
+- You must not re-publish or redistribute modified versions of the templates themselves.
+- The filled output document (with your specific deal terms) lives only on your machine.
+
+## Available templates
+
+| Template | Description |
+|----------|-------------|
+| `yc-safe-valuation-cap` | Post-Money SAFE with valuation cap and no discount. The most common early-stage instrument. |
+| `yc-safe-mfn` | Post-Money SAFE with most-favored-nation clause. No valuation cap or discount. |
+| `yc-safe-discount` | Post-Money SAFE with a discount rate and no valuation cap. |
+| `yc-safe-pro-rata-side-letter` | Pro-rata rights side letter. Accompanies any of the three SAFE variants. |
+
+## How it works
+
+External templates follow the same directory structure as internal templates, with one addition — a `source_sha256` hash in `metadata.yaml` that verifies the vendored DOCX has not drifted from the canonical YC source:
+
+```
+content/external/yc-safe-valuation-cap/
+├── template.docx       # Vendored unchanged from YC
+├── metadata.yaml       # Fields, source hash, license
+├── replacements.json   # Bracket-to-tag mapping
+├── clean.json          # Pre-fill cleanup rules
+└── README.md
+```
+
+## Fields for yc-safe-valuation-cap
+
+From the real `metadata.yaml`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `company_name` | string | Full legal name of the company |
+| `investor_name` | string | Full legal name of the investor |
+| `purchase_amount` | string | Dollar amount of the investment (e.g. `"100,000"`) |
+| `valuation_cap` | string | Post-money valuation cap in dollars (e.g. `"10,000,000"`) |
+| `date_of_safe` | date | Date the SAFE is executed |
+| `state_of_incorporation` | string | State where the company is incorporated |
+| `governing_law_jurisdiction` | string | State whose laws govern the agreement |
+| `company` | string | Company name as used in the signature block |
+| `name` | string | Name of the company signatory |
+| `title` | string | Title of the company signatory (e.g. `"CEO"`) |
+
+All ten fields are `priority_fields` — the AI agent collects them all in the first pass.
+
+## Filling a SAFE
+
+<Steps>
+  <Step title="Prepare your deal data">
+    ```json
+    {
+      "company_name": "Acme Corp, Inc.",
+      "investor_name": "Jane Smith",
+      "purchase_amount": "250,000",
+      "valuation_cap": "8,000,000",
+      "date_of_safe": "2026-03-15",
+      "state_of_incorporation": "Delaware",
+      "governing_law_jurisdiction": "Delaware",
+      "company": "Acme Corp, Inc.",
+      "name": "John Doe",
+      "title": "CEO"
+    }
+    ```
+  </Step>
+  <Step title="Run the fill command">
+    ```bash
+    open-agreements fill yc-safe-valuation-cap -d safe-data.json -o safe.docx
+    ```
+  </Step>
+  <Step title="Review and execute">
+    Open `safe.docx`, verify deal terms, and circulate for signatures.
+  </Step>
+</Steps>
+
+## Choosing the right SAFE variant
+
+<AccordionGroup>
+  <Accordion title="Valuation Cap (yc-safe-valuation-cap)">
+    Use when you and the investor agree on a post-money valuation cap. This is the most commonly used YC SAFE. The investor converts at the lower of the cap price or the next-round price.
+  </Accordion>
+  <Accordion title="MFN (yc-safe-mfn)">
+    Use when there is no agreed cap or discount. The investor gets most-favored-nation rights — if a later SAFE has better terms, this investor's terms automatically update to match.
+  </Accordion>
+  <Accordion title="Discount (yc-safe-discount)">
+    Use when the investor receives a percentage discount on conversion rather than a valuation cap. Suitable when the parties want to defer valuation entirely.
+  </Accordion>
+  <Accordion title="Pro-Rata Side Letter (yc-safe-pro-rata-side-letter)">
+    Accompanies any of the three SAFE variants. Grants the investor the right to participate in the next priced round up to their pro-rata share.
+  </Accordion>
+</AccordionGroup>

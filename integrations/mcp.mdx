@@ -1,0 +1,202 @@
+---
+title: MCP server setup
+description: Configure hosted remote MCP or local stdio MCP servers for OpenAgreements template filling and workspace operations.
+---
+
+OpenAgreements provides MCP servers in two modes. Choose based on your trust requirements and workflow.
+
+## Quick decision
+
+- **Hosted remote MCP** — zero install, fastest setup in Claude. Content is processed server-side.
+- **Local stdio MCP** — all processing on your machine. Requires Node.js >= 20.
+
+See [Trust modes](/trust-modes) for a detailed data-flow comparison.
+
+## Hosted remote MCP
+
+The hosted connector runs at `https://openagreements.ai/api/mcp`. Configure it in your MCP client:
+
+```json
+{
+  "mcpServers": {
+    "open-agreements": {
+      "url": "https://openagreements.ai/api/mcp"
+    }
+  }
+}
+```
+
+No local packages or build steps required. Template filling runs server-side.
+
+<Warning>
+  When using the hosted connector, agreement content is transmitted to and processed on the hosted server. Verify the [Privacy Policy](https://usejunior.com/privacy_policy) before using with sensitive documents. No filled documents are stored after the response is returned.
+</Warning>
+
+## Local stdio MCP servers
+
+Three local stdio MCP packages are available:
+
+| Package | Binary | Scope |
+|---------|--------|-------|
+| `@open-agreements/contracts-workspace-mcp` | `open-agreements-workspace-mcp` | Workspace setup, catalog validation, status indexing |
+| `@open-agreements/contract-templates-mcp` | `open-agreements-contract-templates-mcp` | Template discovery and fill workflows |
+| `@open-agreements/checklist-mcp` | — | Closing checklist operations |
+
+### Available tools
+
+**`contracts-workspace-mcp`**
+- `workspace_init` — plan folder structure and collaboration files
+- `catalog_validate` / `catalog_fetch` — validate and fetch the forms catalog
+- `status_generate` / `status_lint` — generate and lint YAML status indexes
+
+**`contract-templates-mcp`**
+- `list_templates` — discover all available templates and their fields
+- `get_template` — inspect a specific template
+- `fill_template` — render a filled DOCX locally
+
+### Run via npx (zero build step)
+
+```bash
+# Workspace operations
+npx -y @open-agreements/contracts-workspace-mcp
+
+# Template drafting
+npx -y @open-agreements/contract-templates-mcp
+```
+
+### Build and run from source
+
+Build the binaries if you are running from a local clone:
+
+<CodeGroup>
+
+```bash Workspace MCP
+npm run build:workspace-mcp
+node packages/contracts-workspace-mcp/bin/open-agreements-workspace-mcp.js
+```
+
+```bash Contract templates MCP
+npm run build:contract-templates-mcp
+node packages/contract-templates-mcp/bin/open-agreements-contract-templates-mcp.js
+```
+
+</CodeGroup>
+
+## Claude Code local MCP setup
+
+To register a local stdio MCP server in Claude Code, use `claude mcp add`:
+
+```bash
+claude mcp add --transport stdio open-agreements-workspace-mcp -- \
+  node /ABSOLUTE/PATH/TO/packages/contracts-workspace-mcp/bin/open-agreements-workspace-mcp.js
+```
+
+```bash
+claude mcp add --transport stdio open-agreements-contract-templates-mcp -- \
+  node /ABSOLUTE/PATH/TO/packages/contract-templates-mcp/bin/open-agreements-contract-templates-mcp.js
+```
+
+Replace `/ABSOLUTE/PATH/TO/` with the absolute path to your local clone of the repository.
+
+<Tip>
+  Run `pwd` inside the cloned repository to get the absolute path, then append `packages/contracts-workspace-mcp/bin/open-agreements-workspace-mcp.js`.
+</Tip>
+
+## Full mcp.json example
+
+The repository ships a `mcp.json` with all four servers wired up:
+
+```json
+{
+  "mcpServers": {
+    "open-agreements": {
+      "url": "https://openagreements.ai/api/mcp"
+    },
+    "contracts-workspace-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/contracts-workspace-mcp"
+      ]
+    },
+    "contract-templates-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/contract-templates-mcp"
+      ]
+    },
+    "checklist-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/checklist-mcp"
+      ]
+    }
+  }
+}
+```
+
+<Note>
+  Including both the hosted `open-agreements` server and a local `contract-templates-mcp` server provides overlapping template-filling capability. Remove the hosted entry if you require local-only processing.
+</Note>
+
+## Adding support for new agents
+
+OpenAgreements uses an agent-agnostic `ToolCommandAdapter` interface for generating skills that work across different coding agents.
+
+### Interface definition
+
+From `src/core/command-generation/types.ts`:
+
+```typescript
+import type { TemplateMetadata } from '../metadata.js';
+
+/**
+ * Adapter interface for generating agent-specific skill files from template metadata.
+ * Implement this interface to support new coding agents (Cursor, Windsurf, etc.).
+ */
+export interface ToolCommandAdapter {
+  /** Unique name for this adapter (e.g., 'claude-code', 'cursor') */
+  readonly name: string;
+
+  /** Generate the skill/command file content for this agent */
+  generateSkillFile(metadata: TemplateMetadata, templateId: string): string;
+
+  /** Generate the output file path for the skill file */
+  getOutputPath(templateId: string): string;
+}
+```
+
+### Implementing a new adapter
+
+```typescript
+import type { ToolCommandAdapter } from '../types.js';
+import type { TemplateMetadata } from '../../metadata.js';
+
+export class MyAgentAdapter implements ToolCommandAdapter {
+  readonly name = 'my-agent';
+
+  generateSkillFile(metadata: TemplateMetadata, templateId: string): string {
+    // Generate the skill/command file content for your agent
+    return '...';
+  }
+
+  getOutputPath(templateId: string): string {
+    // Return the file path where the skill should be written
+    return '.my-agent/commands/open-agreements.md';
+  }
+}
+```
+
+The `generateSkillFile` method should produce a file that:
+
+1. Discovers template fields from metadata
+2. Interviews the user for field values using the agent's native capabilities
+3. Invokes `open-agreements fill` to render the DOCX
+4. Reports the output path to the user
+
+Add your adapter to `src/core/command-generation/adapters/` and register it. The existing `ClaudeCodeAdapter` in `src/core/command-generation/adapters/claude.ts` is the reference implementation.

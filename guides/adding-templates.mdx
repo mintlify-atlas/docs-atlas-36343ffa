@@ -1,0 +1,153 @@
+---
+title: "Adding templates"
+description: "How to add a new CC BY 4.0 or CC0 licensed template to the OpenAgreements repository."
+keywords: ["templates", "contributing", "metadata", "CC BY 4.0", "CC0"]
+---
+
+Templates are the core of OpenAgreements. An internal template bundles a DOCX file with `{tag}` placeholders directly in the repository — meaning the document is shipped with the package and available immediately at fill time.
+
+Before you start, confirm that the source document meets the licensing requirements below.
+
+## Requirements
+
+- Template source must be **CC BY 4.0** or **CC0** licensed
+- The source document must be available as DOCX
+- You must include proper attribution per the license
+- Source terms must not conflict with automation or redistribution policy
+
+<Note>
+  If your source is non-redistributable (e.g., NVCA model documents), use a [recipe](/guides/adding-recipes) instead. Recipes host transformation instructions only — the DOCX is downloaded at runtime.
+</Note>
+
+## Steps
+
+<Steps>
+  <Step title="Create the template directory">
+    Create a new directory under `content/templates/` using a kebab-case name:
+
+    ```bash
+    mkdir content/templates/<template-name>
+    ```
+
+    Examples: `common-paper-mutual-nda`, `openagreements-employment-offer-letter`.
+  </Step>
+
+  <Step title="Create the DOCX template">
+    Create a `template.docx` file inside the directory. Replace each fill-in field with a `{field_name}` placeholder:
+
+    - Use single curly braces: `{party_name}`, `{effective_date}`
+    - Field names must be `snake_case`
+    - Preserve all formatting from the source document — do not reformat
+
+    The engine performs surgical XML replacement, so every bit of original formatting (fonts, paragraph styles, tables) is preserved in the output.
+  </Step>
+
+  <Step title="Create metadata.yaml">
+    Create `metadata.yaml` in the template directory. All fields shown below are required unless noted:
+
+    ```yaml
+    name: Template Display Name
+    description: Brief description of the template
+    source_url: https://github.com/source/repo
+    version: "1.0"
+    license: CC-BY-4.0
+    allow_derivatives: true
+    attribution_text: >-
+      Based on [Template Name], available at [URL].
+      Licensed under CC BY 4.0. Copyright [Author].
+    fields:
+      - name: party_name
+        type: string
+        description: Full legal name of the party
+        section: Parties
+      - name: effective_date
+        type: date
+        description: Date the agreement takes effect
+        section: Terms
+      - name: governing_law
+        type: enum
+        description: Governing law jurisdiction
+        options:
+          - Delaware
+          - California
+          - New York
+        section: Terms
+    priority_fields:
+      - party_name
+      - effective_date
+    ```
+
+    ### Field types
+
+    | Type | Description |
+    |------|-------------|
+    | `string` | Free-form text |
+    | `date` | Date value (any format) |
+    | `number` | Numeric value |
+    | `boolean` | `true` or `false` |
+    | `enum` | One of a fixed set of options — requires an `options` array |
+    | `array` | List of values |
+
+    ### License values
+
+    | Value | Description |
+    |-------|-------------|
+    | `CC-BY-4.0` | Creative Commons Attribution 4.0 |
+    | `CC0-1.0` | Creative Commons Zero (public domain) |
+
+    `priority_fields` controls which fields are surfaced first in interactive agent interviews.
+  </Step>
+
+  <Step title="Create README.md">
+    Create a `README.md` documenting the template's source, fields, and attribution. See existing templates (e.g., `content/templates/openagreements-employment-offer-letter/README.md`) for the expected format:
+
+    ```markdown
+    # Template Display Name
+
+    Brief description of what this template is for.
+
+    ## Source
+
+    - **URL**: https://...
+    - **Version**: 1.0
+    - **License**: CC BY 4.0
+
+    ## Fields
+
+    | Field | Type | Required | Description |
+    |-------|------|----------|-------------|
+    | `party_name` | string | yes | Full legal name of the party |
+    | `effective_date` | date | yes | Date the agreement takes effect |
+
+    ## Attribution
+
+    ...
+    ```
+  </Step>
+
+  <Step title="Validate">
+    Run the validation pipeline to check metadata schema compliance, placeholder-field alignment, and license compliance:
+
+    ```bash
+    open-agreements validate <template-name>
+    ```
+
+    Fix any errors reported before submitting a pull request.
+  </Step>
+</Steps>
+
+## Source Terms Gate
+
+Before adding a template, classify the source's license terms into one of three categories:
+
+| Classification | Meaning | Action |
+|----------------|---------|--------|
+| `permissive` | Rights are compatible with in-repo inclusion and adaptation | Onboard into `content/templates/` |
+| `pointer-only` | Source can be referenced but not vendored by default | Reference only — do not commit the DOCX |
+| `restricted-no-automation` | Terms prohibit or materially restrict automated fetch, transformation, redistribution, or linking | **Do not onboard** |
+
+<Warning>
+  Do not onboard `restricted-no-automation` sources into `content/templates/`, `content/external/`, or recipe auto-fetch flows without explicit written permission.
+</Warning>
+
+Employment-pack source classifications are tracked in `docs/employment-source-policy.md`. When in doubt, check there first.

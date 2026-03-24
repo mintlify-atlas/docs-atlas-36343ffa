@@ -1,0 +1,160 @@
+---
+title: Claude Code
+description: Use OpenAgreements in Claude Code via an agent skill, zero-install npx, or the Claude Code plugin manifest.
+---
+
+OpenAgreements works natively in Claude Code. No pre-installation required — Claude downloads and runs the CLI on demand via `npx`.
+
+## Setup options
+
+<CodeGroup>
+
+```bash Agent skill (recommended)
+npx skills add open-agreements/open-agreements
+```
+
+```bash Zero install — just ask Claude
+# No setup required. See "Direct (zero install)" below.
+```
+
+```bash Plugin manifest
+# Install via .claude-plugin/plugin.json — see "Plugin" below.
+```
+
+</CodeGroup>
+
+### Option 1: Agent skill (recommended)
+
+The agent skill is the fastest path. Claude reads the skill file to understand available templates and the interview workflow, then runs the CLI on demand.
+
+<Steps>
+  <Step title="Install the skill">
+    ```bash
+    npx skills add open-agreements/open-agreements
+    ```
+  </Step>
+
+  <Step title="Ask Claude to draft an agreement">
+    ```
+    Draft an NDA between Acme Corp and Beta Inc
+    ```
+
+    Claude discovers available templates via `list --json`, interviews you for field values grouped by section (up to 4 questions per round), then renders a signed-ready DOCX.
+  </Step>
+
+  <Step title="Review and sign">
+    Open the output `.docx` in Word or any DOCX viewer. Review the filled fields, then send for signature.
+  </Step>
+</Steps>
+
+<Note>
+  The skill file is installed at `.claude/skills/open-agreements/SKILL.md`. Claude reads it automatically on every session in your project directory.
+</Note>
+
+### Option 2: Direct (zero install)
+
+If you have Node.js >= 20, skip any setup and just ask Claude directly:
+
+```
+Fill the Common Paper mutual NDA for my company
+```
+
+Claude runs two commands automatically:
+
+```bash
+# 1. Discover available templates
+npx -y open-agreements@latest list --json
+
+# 2. Render the filled DOCX
+npx -y open-agreements@latest fill common-paper-mutual-nda -d values.json -o output.docx
+```
+
+### Option 3: Plugin
+
+The repository ships a Claude Code plugin manifest at `.claude-plugin/plugin.json`:
+
+```json
+{
+  "name": "open-agreements",
+  "version": "0.1.0",
+  "description": "Fill standard legal agreement templates and produce signable DOCX files. Supports Common Paper and Bonterms templates.",
+  "author": {
+    "name": "Open Agreements",
+    "email": "steven@usejunior.com"
+  },
+  "license": "MIT"
+}
+```
+
+See the [Claude Code plugins guide](https://docs.anthropic.com/en/docs/claude-code/plugins) for how to load a local plugin.
+
+## What happens when Claude fills a template
+
+<Steps>
+  <Step title="Template discovery">
+    Claude runs `list --json` to fetch all available templates and their fields in machine-readable form.
+
+    ```bash
+    npx -y open-agreements@latest list --json
+    ```
+  </Step>
+
+  <Step title="Field interview">
+    Claude interviews you for field values, grouped by section from the template metadata. Claude asks up to 4 questions per round. For fields with common defaults (such as governing law), Claude suggests a default and lets you accept or override.
+
+    **Example conversation:**
+
+    ```
+    Claude: I'll help you fill the Common Paper Mutual NDA. Let's start
+            with the parties.
+
+            Round 1 — Parties:
+            1. What is Party 1's full legal name? (e.g. "Acme Corp, Inc.")
+            2. What is Party 1's email address?
+            3. What is Party 2's full legal name?
+            4. What is Party 2's email address?
+
+    You:    1. Acme Corp, Inc.
+            2. legal@acmecorp.com
+            3. Beta Inc.
+            4. legal@betainc.com
+
+    Claude: Round 2 — Terms:
+            5. What is the effective date? (e.g. "January 1, 2026")
+            6. What is the purpose of sharing confidential information?
+            7. What governing law should apply? (default: Delaware)
+            8. What is the NDA term? (default: 1 year)
+    ```
+  </Step>
+
+  <Step title="DOCX rendering">
+    After collecting all values, Claude runs `fill` to render the DOCX, preserving all original formatting from the template:
+
+    ```bash
+    npx -y open-agreements@latest fill common-paper-mutual-nda \
+      --set party_1_name="Acme Corp, Inc." \
+      --set party_2_name="Beta Inc." \
+      -o common-paper-mutual-nda-filled.docx
+    ```
+  </Step>
+
+  <Step title="Review and sign">
+    Claude confirms the output path. Open the DOCX, review the filled fields, then send for signature.
+  </Step>
+</Steps>
+
+## Slash command
+
+The skill registers a `/open-agreements` slash command in Claude Code, located at `.claude/commands/open-agreements.md`. Invoke it directly:
+
+```
+/open-agreements
+```
+
+Claude will prompt you to choose a template and walk through the field interview.
+
+## Trust boundary
+
+By default, `npx` runs the CLI locally — no document content is sent to any server. If you prefer a zero-install hosted option, the OpenAgreements MCP connector at `https://openagreements.ai/api/mcp` handles filling server-side.
+
+See [Trust modes](/trust-modes) for a full comparison.

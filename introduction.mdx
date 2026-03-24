@@ -1,0 +1,96 @@
+---
+title: Introduction
+description: OpenAgreements is a CLI and library for filling standard legal agreement templates and producing signable DOCX files.
+---
+
+OpenAgreements fills standard legal agreement templates — NDAs, SAFEs, cloud terms, employment docs, contractor agreements, and NVCA financing documents — and produces professionally formatted, signable DOCX files.
+
+It works as an AI agent skill (Claude Code, Cursor, Gemini CLI) and as a standalone CLI or Node.js library. No legal software subscription required.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Fill your first agreement in under 5 minutes.
+  </Card>
+  <Card title="Templates" icon="file-contract" href="/templates/overview">
+    Browse 28 templates across NDAs, SAFEs, employment, and financing.
+  </Card>
+  <Card title="Claude Code integration" icon="robot" href="/integrations/claude-code">
+    Use OpenAgreements as an agent skill inside Claude Code.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/overview">
+    Integrate template filling into your own application.
+  </Card>
+</CardGroup>
+
+## What it does
+
+Give OpenAgreements a template name and field values. It renders a DOCX file with all placeholders filled, preserving the original formatting. You review and sign the output.
+
+Templates span three tiers:
+
+| Tier | Count | Source | License |
+|------|-------|--------|---------|
+| Internal templates | 17 | Common Paper, Bonterms, OpenAgreements | CC BY 4.0, shipped in package |
+| External templates | 4 | Y Combinator | CC BY-ND 4.0, vendored unchanged |
+| Recipes | 7 | NVCA | Downloaded from nvca.org at runtime |
+
+Run `open-agreements list` for the full inventory.
+
+## Agent skill
+
+OpenAgreements is designed to be driven by an AI agent. Install it as a skill and your agent handles template discovery, field interviews, and rendering — you just answer questions and receive a document.
+
+Supported agents:
+
+- **Claude Code** — install via `npx skills add open-agreements/open-agreements`
+- **Cursor** — plugin manifest and MCP wiring included in the repository
+- **Gemini CLI** — extension available via `gemini extensions install`
+
+For local automation or scripting, use the CLI or import the library directly from TypeScript.
+
+## Architecture
+
+| Layer | Technology |
+|-------|------------|
+| Language | TypeScript |
+| DOCX engine | [docx-templates](https://www.npmjs.com/package/docx-templates) (MIT) |
+| CLI | [Commander.js](https://www.npmjs.com/package/commander) |
+| Validation | [Zod](https://www.npmjs.com/package/zod) schemas |
+| Skill pattern | Agent-agnostic `ToolCommandAdapter` interface |
+
+The source tree separates content from code:
+
+```
+content/                    # All template content
+├── templates/              # Internal templates (CC BY 4.0)
+├── external/               # External templates (CC BY-ND 4.0)
+└── recipes/                # Recipes (downloaded at runtime)
+
+src/
+├── cli/                    # Commander.js CLI
+├── commands/               # fill, validate, list, recipe, scan, checklist
+├── core/
+│   ├── engine.ts           # docx-templates wrapper
+│   ├── metadata.ts         # Zod schemas + loader
+│   └── recipe/             # Recipe pipeline
+└── index.ts                # Public API
+```
+
+## Quality signals
+
+- **CI** — runs on every pull request and push to `main`
+- **Live service health** — published via OpenStatus at `openagreements.openstatus.dev`
+- **Coverage** — published to Codecov with repository-defined patch and project gates
+- **Tests** — Vitest with JUnit results uploaded for Codecov test analytics
+- **OpenSpec traceability** — scenario coverage enforced via `npm run check:spec-coverage`
+
+## Execution modes
+
+OpenAgreements supports two execution modes with different trust boundaries. See [Trust modes](/trust-modes) for a full data-flow breakdown.
+
+- **Local** (`npx`, global install, stdio MCP) — all processing on your machine, no document content sent externally
+- **Hosted** (`https://openagreements.ai/api/mcp`) — template filling runs server-side, no filled documents stored after the response
+
+## Disclaimer
+
+This tool generates documents from standard templates. It does not provide legal advice. Consult an attorney for legal guidance.

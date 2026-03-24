@@ -1,0 +1,414 @@
+---
+title: "Recipe engine"
+description: "Run the full recipe pipeline or individual stages: clean, patch, fill, and verify."
+---
+
+The recipe engine processes third-party source documents (downloaded at runtime — never committed) through a four-stage pipeline to produce filled output:
+
+1. **Clean** — Remove guidance text, footnotes, and cover pages
+2. **Patch** — Replace `[Bracketed Placeholder]` text with `{template_tags}`
+3. **Fill** — Render `{template_tags}` using `docx-templates`
+4. **Verify** — Assert output correctness (no leftover tags, values present, clean config satisfied)
+
+---
+
+## runRecipe
+
+```typescript
+function runRecipe(options: RecipeRunOptions): Promise<RecipeRunResult>
+```
+
+Runs the full recipe pipeline for a recipe in the `recipes/` directory. Auto-downloads the source document from `source_url` if no `inputPath` is provided.
+
+### Parameters
+
+```typescript
+interface RecipeRunOptions {
+  recipeId: string;
+  inputPath?: string;
+  outputPath: string;
+  values: Record<string, string | boolean>;
+  keepIntermediate?: boolean;
+  computedOutPath?: string;
+  normalizeBracketArtifacts?: boolean;
+}
+```
+
+<ParamField path="options.recipeId" type="string" required>
+  ID of the recipe (subdirectory name under `recipes/`), e.g. `"nvca-stock-purchase-agreement"`.
+</ParamField>
+
+<ParamField path="options.inputPath" type="string">
+  Explicit path to the source DOCX. When omitted, the engine calls `ensureSourceDocx` to download the document from `metadata.source_url`.
+</ParamField>
+
+<ParamField path="options.outputPath" type="string" required>
+  Path where the filled output DOCX will be written.
+</ParamField>
+
+<ParamField path="options.values" type="Record<string, string | boolean>" required>
+  Field values. Keys must match field names in `metadata.yaml`. Values must be strings or booleans.
+</ParamField>
+
+<ParamField path="options.keepIntermediate" type="boolean">
+  Preserve intermediate pipeline files (`*-clean.docx`, `*-patch.docx`) on disk. Useful for debugging. Defaults to `false`.
+</ParamField>
+
+<ParamField path="options.computedOutPath" type="string">
+  If provided, the computed artifact JSON is written to this path.
+</ParamField>
+
+<ParamField path="options.normalizeBracketArtifacts" type="boolean">
+  Override bracket artifact normalization. Defaults to `true` when `normalize.json` is present.
+</ParamField>
+
+### Return value
+
+```typescript
+interface RecipeRunResult {
+  outputPath: string;
+  metadata: RecipeMetadata;
+  fieldsUsed: string[];
+  stages: {
+    clean: string;
+    patch: string;
+    fill: string;
+  };
+  computedArtifact?: ComputedArtifact;
+  computedOutPath?: string;
+}
+```
+
+<ResponseField name="outputPath" type="string">Path of the filled output DOCX.</ResponseField>
+<ResponseField name="metadata" type="RecipeMetadata">Parsed recipe metadata.</ResponseField>
+<ResponseField name="fieldsUsed" type="string[]">Field names consumed during rendering.</ResponseField>
+<ResponseField name="stages" type="object">
+  Paths to intermediate pipeline files.
+  <Expandable title="stages properties">
+    <ResponseField name="stages.clean" type="string">Path of the cleaned DOCX.</ResponseField>
+    <ResponseField name="stages.patch" type="string">Path of the patched DOCX.</ResponseField>
+    <ResponseField name="stages.fill" type="string">Path of the filled DOCX (same as `outputPath`).</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="computedArtifact" type="ComputedArtifact | undefined">Computed field artifact when `computed.json` is present.</ResponseField>
+
+### Example
+
+```typescript
+import { runRecipe } from 'open-agreements';
+
+const result = await runRecipe({
+  recipeId: 'nvca-stock-purchase-agreement',
+  outputPath: './output/spa.docx',
+  values: {
+    company_name: 'Startup Inc',
+    investor_name: 'Venture Fund I',
+    purchase_price_per_share: '1.00',
+    number_of_shares: '5000000',
+  },
+  keepIntermediate: false,
+});
+
+console.log('Output:', result.outputPath);
+console.log('Pipeline stages:', result.stages);
+```
+
+---
+
+## cleanDocument
+
+```typescript
+function cleanDocument(
+  inputPath: string,
+  outputPath: string,
+  config: CleanConfig,
+  options?: CleanOptions
+): Promise<CleanResult>
+```
+
+Removes guidance content from a DOCX file at the OOXML level. Operates on all general text parts (document, headers, footers, endnotes) plus footnotes.
+
+<ParamField path="inputPath" type="string" required>Path to the source DOCX.</ParamField>
+<ParamField path="outputPath" type="string" required>Path to write the cleaned DOCX.</ParamField>
+<ParamField path="config" type="CleanConfig" required>
+  Clean configuration. See [CleanConfigSchema](/api/metadata#cleanconfigschema).
+</ParamField>
+<ParamField path="options.extractGuidance" type="boolean">
+  When `true`, captures the text of all removed elements and returns them as structured `GuidanceOutput` data. Defaults to `false`.
+</ParamField>
+<ParamField path="options.sourceHash" type="string">
+  Pre-computed SHA-256 of the source DOCX, embedded in the guidance output for staleness detection.
+</ParamField>
+<ParamField path="options.configHash" type="string">
+  Pre-computed hash of the clean config, embedded in guidance output.
+</ParamField>
+
+### Return value
+
+```typescript
+interface CleanResult {
+  outputPath: string;
+  guidance?: GuidanceOutput;
+}
+```
+
+<ResponseField name="outputPath" type="string">Path of the written cleaned DOCX.</ResponseField>
+<ResponseField name="guidance" type="GuidanceOutput | undefined">Structured guidance data extracted from removed content. Only present when `options.extractGuidance` is `true`.</ResponseField>
+
+### Example
+
+```typescript
+import { cleanDocument, loadCleanConfig } from 'open-agreements';
+
+const config = loadCleanConfig('./recipes/my-recipe');
+
+const result = await cleanDocument(
+  './source.docx',
+  './source-clean.docx',
+  config,
+  { extractGuidance: true }
+);
+
+if (result.guidance) {
+  console.log('Extracted guidance entries:', result.guidance.entries.length);
+}
+```
+
+---
+
+## patchDocument
+
+```typescript
+function patchDocument(
+  inputPath: string,
+  outputPath: string,
+  replacements: Record<string, ReplacementValue>,
+  options?: PatchOptions
+): Promise<PatchResult>
+```
+
+Replaces `[Bracketed Placeholder]` text in a DOCX with `{template_tag}` strings. Uses a char-map algorithm to handle cross-run replacements where Word splits text across multiple XML run elements.
+
+Supports two key syntaxes:
+- **Simple**: `"[Search Text]"` → replaces all occurrences
+- **Context**: `"Row label > [Search Text]"` → in tables, only replaces in rows where the first cell matches the label
+
+<ParamField path="inputPath" type="string" required>Path to the source DOCX (typically the cleaned output).</ParamField>
+<ParamField path="outputPath" type="string" required>Path to write the patched DOCX.</ParamField>
+<ParamField path="replacements" type="Record<string, ReplacementValue>" required>
+  Replacement map. Keys are search strings (simple or `context > placeholder` format). Values are replacement strings containing `{template_tags}` or objects with `{ value: string, format?: object }`.
+</ParamField>
+<ParamField path="options.replacementColor" type="string">
+  Hex color code (e.g. `"000000"`) applied to runs that receive replacement text. Overrides any inherited placeholder styling.
+</ParamField>
+
+### Return value
+
+```typescript
+interface PatchResult {
+  outputPath: string;
+  zeroMatchKeys: string[];
+}
+```
+
+<ResponseField name="outputPath" type="string">Path of the written patched DOCX.</ResponseField>
+<ResponseField name="zeroMatchKeys" type="string[]">Replacement keys that had zero matches in the document. These placeholders were not found and may indicate the source document has drifted from the recipe config.</ResponseField>
+
+---
+
+## verifyOutput
+
+```typescript
+function verifyOutput(
+  outputPath: string,
+  values: Record<string, unknown>,
+  replacements: Record<string, ReplacementValue>,
+  cleanConfig?: CleanConfig,
+  cleanedSourcePath?: string
+): Promise<VerifyResult>
+```
+
+Runs a suite of checks on a filled output DOCX.
+
+<ParamField path="outputPath" type="string" required>Path to the filled output DOCX.</ParamField>
+<ParamField path="values" type="Record<string, unknown>" required>Field values used during fill. String values are checked for presence in the output.</ParamField>
+<ParamField path="replacements" type="Record<string, ReplacementValue>" required>The recipe's `replacements.json` content. Used to detect leftover source placeholders.</ParamField>
+<ParamField path="cleanConfig" type="CleanConfig">When provided, additional checks verify that footnotes and pattern-matched paragraphs are absent.</ParamField>
+<ParamField path="cleanedSourcePath" type="string">Path to the cleaned (pre-fill) DOCX. When provided, formatting anomaly counts are baselined against the source to exclude pre-existing issues.</ParamField>
+
+### Return value
+
+```typescript
+interface VerifyResult {
+  passed: boolean;
+  checks: VerifyCheck[];
+}
+
+interface VerifyCheck {
+  name: string;
+  passed: boolean;
+  details?: string;
+}
+```
+
+<ResponseField name="passed" type="boolean">`true` when all checks pass.</ResponseField>
+<ResponseField name="checks" type="VerifyCheck[]">
+  Individual check results.
+  <Expandable title="checks">
+    <ResponseField name="name" type="string">Check name (e.g. `"Context values present"`, `"No unrendered template tags"`).</ResponseField>
+    <ResponseField name="passed" type="boolean">Whether this check passed.</ResponseField>
+    <ResponseField name="details" type="string | undefined">Failure details, present only when `passed` is `false`.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+The built-in checks are:
+
+| Check | Description |
+|-------|-------------|
+| Context values present | All non-empty string values appear in the output (normalized) |
+| No unrendered template tags | No `{tag}` tokens remain in the document |
+| Leftover source placeholders | No `[Bracketed Placeholder]` strings from `replacements.json` remain |
+| Footnotes removed | When `cleanConfig.removeFootnotes` is set |
+| No double dollar signs | Catches `$$` or `$ $` patterns from duplicate currency symbols |
+| Drafting notes removed | When `cleanConfig.removeParagraphPatterns` is set |
+| Range-deleted sections removed | When `cleanConfig.removeRanges` is set |
+| No formatting anomalies | No single-character underlined runs adjacent to non-underlined runs |
+
+---
+
+## ensureSourceDocx
+
+```typescript
+function ensureSourceDocx(
+  recipeId: string,
+  metadata: RecipeMetadata
+): Promise<string>
+```
+
+Resolves the source DOCX for a recipe. Checks for a cached copy in `~/.open-agreements/cache/`; downloads from `metadata.source_url` if not found.
+
+<ParamField path="recipeId" type="string" required>Recipe identifier.</ParamField>
+<ParamField path="metadata" type="RecipeMetadata" required>Parsed recipe metadata. The `source_url` field is used for download.</ParamField>
+
+Returns the local path to the source DOCX.
+
+---
+
+## checkRecipeSourceDrift
+
+```typescript
+function checkRecipeSourceDrift(input: {
+  recipeId: string;
+  sourcePath: string;
+  metadata: RecipeMetadata;
+  replacements: Record<string, string>;
+  normalizeConfig?: NormalizeConfig;
+}): SourceDriftCheckResult
+```
+
+Detects drift between the recipe configuration and the actual source document. Reports:
+
+- Hash mismatch (file changed since `source_sha256` was recorded)
+- Missing replacement anchors (bracketed placeholders no longer found in source)
+- Missing normalize rule anchors (section headings or paragraph patterns no longer found)
+
+### Return value
+
+```typescript
+interface SourceDriftCheckResult {
+  recipe_id: string;
+  source_path: string;
+  expected_sha256?: string;
+  actual_sha256: string;
+  hash_match: boolean;
+  structure: SourceStructureSignature;
+  diff: SourceDriftDiff;
+  ok: boolean;
+}
+```
+
+<ResponseField name="ok" type="boolean">`true` when hash matches and no anchors are missing.</ResponseField>
+<ResponseField name="hash_match" type="boolean">Whether the file's SHA-256 matches `metadata.source_sha256`.</ResponseField>
+<ResponseField name="structure" type="SourceStructureSignature">Document structure statistics.</ResponseField>
+<ResponseField name="diff" type="SourceDriftDiff">
+  Anchor mismatches found in the source document.
+  <Expandable title="diff properties">
+    <ResponseField name="diff.missing_replacement_anchor_groups" type="string[]">Replacement key groups with no matching anchor in the document.</ResponseField>
+    <ResponseField name="diff.missing_normalize_heading_anchors" type="string[]">Normalize rule IDs whose section heading was not found.</ResponseField>
+    <ResponseField name="diff.missing_normalize_paragraph_anchors" type="string[]">Normalize rule paragraph patterns not found in document.</ResponseField>
+    <ResponseField name="diff.missing_normalize_paragraph_end_anchors" type="string[]">Normalize rule end patterns not found in document.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## computeSourceStructureSignature
+
+```typescript
+function computeSourceStructureSignature(docxPath: string): SourceStructureSignature
+```
+
+Computes a structural fingerprint of a DOCX based on its paragraph and placeholder content.
+
+```typescript
+interface SourceStructureSignature {
+  paragraph_count: number;
+  heading_like_count: number;
+  short_placeholder_count: number;
+  long_clause_count: number;
+  unique_short_placeholders: string[];
+}
+```
+
+<ResponseField name="paragraph_count" type="number">Total non-empty paragraphs in the document.</ResponseField>
+<ResponseField name="heading_like_count" type="number">Paragraphs that start with `[UPPERCASE` (heading-like pattern).</ResponseField>
+<ResponseField name="short_placeholder_count" type="number">Count of unique `[bracketed]` tokens with text ≤ 80 characters.</ResponseField>
+<ResponseField name="long_clause_count" type="number">Count of `[bracketed]` tokens with text > 80 characters (long clause blocks).</ResponseField>
+<ResponseField name="unique_short_placeholders" type="string[]">Sorted list of unique short placeholder strings.</ResponseField>
+
+---
+
+## Full pipeline example
+
+```typescript
+import {
+  cleanDocument,
+  patchDocument,
+  verifyOutput,
+  loadCleanConfig,
+  loadRecipeMetadata,
+} from 'open-agreements';
+import { readFileSync } from 'node:fs';
+
+const recipeDir = './recipes/my-recipe';
+const metadata = loadRecipeMetadata(recipeDir);
+const config = loadCleanConfig(recipeDir);
+const replacements = JSON.parse(readFileSync(`${recipeDir}/replacements.json`, 'utf-8'));
+const values = { company_name: 'Acme Corp', date: '2025-01-01' };
+
+// Stage 1: Clean
+await cleanDocument('./source.docx', './source-clean.docx', config);
+
+// Stage 2: Patch
+const patchResult = await patchDocument(
+  './source-clean.docx',
+  './source-patched.docx',
+  replacements
+);
+if (patchResult.zeroMatchKeys.length > 0) {
+  console.warn('Zero-match replacement keys:', patchResult.zeroMatchKeys);
+}
+
+// Stage 4: Verify output (after fill)
+const verify = await verifyOutput(
+  './output.docx',
+  values,
+  replacements,
+  config
+);
+if (!verify.passed) {
+  verify.checks
+    .filter(c => !c.passed)
+    .forEach(c => console.error(`FAIL [${c.name}]:`, c.details));
+}
+```

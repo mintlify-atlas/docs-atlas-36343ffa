@@ -1,0 +1,180 @@
+---
+title: "Internal templates"
+description: "17 CC BY 4.0 templates shipped in the npm package. NDAs, cloud service agreements, employment forms, contractor agreements, and more."
+---
+
+Internal templates are shipped directly in the `open-agreements` npm package. They are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which permits derivatives and automation. Sources include [Common Paper](https://commonpaper.com), [Bonterms](https://bonterms.com), and OpenAgreements.
+
+## Directory structure
+
+Each template is a self-contained directory:
+
+```
+content/templates/<name>/
+├── template.docx     # DOCX with {tag} placeholders
+├── metadata.yaml     # Fields, license, source, attribution
+└── README.md         # Template-specific documentation
+```
+
+## Placeholder syntax
+
+Templates use single curly braces around snake_case field names:
+
+```
+{party_1_name}
+{effective_date}
+{governing_law}
+```
+
+The fill engine replaces every `{field_name}` occurrence in the DOCX with the value you supply, preserving all original formatting.
+
+## metadata.yaml format
+
+Here is the real `metadata.yaml` for `common-paper-mutual-nda`:
+
+```yaml
+name: Common Paper Mutual NDA
+description: >-
+  A mutual non-disclosure agreement cover page based on Common Paper's standard
+  terms. The cover page references the Standard Terms posted at commonpaper.com.
+source_url: https://commonpaper.com/standards/mutual-nda/1.0
+version: '1.0'
+license: CC-BY-4.0
+allow_derivatives: true
+attribution_text: >-
+  Based on the Common Paper Mutual NDA, available at https://commonpaper.com.
+  Licensed under CC BY 4.0. Copyright Common Paper, Inc.
+fields:
+  - name: purpose
+    type: string
+    description: How Confidential Information may be used
+    default: Evaluating whether to enter into a business relationship with the other party
+    section: Terms
+  - name: effective_date
+    type: date
+    description: Date the NDA takes effect
+    section: Terms
+  - name: mnda_term
+    type: string
+    description: Period for sharing Confidential Information (e.g. "1 year", "2 years")
+    default: 1 year(s)
+    section: Terms
+  - name: confidentiality_term
+    type: string
+    description: How long Confidential Information remains protected
+    default: 1 year(s)
+    section: Terms
+  - name: governing_law
+    type: string
+    description: State whose laws govern the agreement
+    default: Delaware
+    section: Legal
+  - name: jurisdiction
+    type: string
+    description: Courts with jurisdiction over disputes
+    default: courts located in New Castle County, Delaware
+    section: Legal
+  - name: party_1_type
+    type: enum
+    description: Whether the first party is an entity or individual
+    options:
+      - entity
+      - individual
+    default: entity
+    section: Signature Block
+  - name: party_1_name
+    type: string
+    description: Full legal name of the first party's signatory
+    section: Signature Block
+  - name: party_1_company
+    type: string
+    description: Company name for the first party (entity only)
+    section: Signature Block
+  - name: party_2_name
+    type: string
+    description: Full legal name of the second party's signatory
+    section: Signature Block
+  - name: party_2_company
+    type: string
+    description: Company name for the second party (entity only)
+    section: Signature Block
+priority_fields:
+  - purpose
+  - effective_date
+  - mnda_term
+  - confidentiality_term
+  - governing_law
+  - jurisdiction
+```
+
+## Field types
+
+| Type | Description |
+|------|-------------|
+| `string` | Free-form text |
+| `date` | Date value (any format) |
+| `number` | Numeric value |
+| `boolean` | `true` or `false` |
+| `enum` | One of a fixed set of options (requires an `options` array) |
+
+## priority_fields
+
+The `priority_fields` list tells AI agents which fields to ask about first. The agent groups fields into rounds of up to 4 questions each, starting with priority fields before moving to secondary fields.
+
+For `common-paper-mutual-nda`, priority fields are: `purpose`, `effective_date`, `mnda_term`, `confidentiality_term`, `governing_law`, and `jurisdiction`. Signature block fields are collected afterward.
+
+## Filling a template
+
+<Steps>
+  <Step title="Prepare your data file">
+    Create a JSON file with field values. Field names must match exactly what is defined in `metadata.yaml`.
+
+    ```json
+    {
+      "purpose": "Evaluating a potential acquisition",
+      "effective_date": "2026-03-01",
+      "mnda_term": "2 years",
+      "confidentiality_term": "3 years",
+      "governing_law": "Delaware",
+      "jurisdiction": "courts located in New Castle County, Delaware",
+      "party_1_type": "entity",
+      "party_1_name": "Jane Smith",
+      "party_1_title": "CEO",
+      "party_1_company": "Acme Corp",
+      "party_1_email": "legal@acmecorp.com",
+      "party_2_type": "entity",
+      "party_2_name": "John Doe",
+      "party_2_title": "General Counsel",
+      "party_2_company": "Beta Inc",
+      "party_2_email": "legal@betainc.com"
+    }
+    ```
+  </Step>
+  <Step title="Run the fill command">
+    ```bash
+    open-agreements fill common-paper-mutual-nda -d data.json -o my-nda.docx
+    ```
+  </Step>
+  <Step title="Review the output">
+    Open `my-nda.docx` in Word or Google Docs. All `{tag}` placeholders are replaced with your values. Original formatting is preserved.
+  </Step>
+</Steps>
+
+You can also supply individual values inline without a data file:
+
+```bash
+open-agreements fill common-paper-mutual-nda \
+  --set party_1_company="Acme Corp" \
+  --set party_2_company="Beta Inc" \
+  --set governing_law="Delaware"
+```
+
+## Validating a template
+
+```bash
+# Validate one template (checks metadata schema, placeholder alignment, license)
+open-agreements validate common-paper-mutual-nda
+
+# Validate all templates
+open-agreements validate
+```

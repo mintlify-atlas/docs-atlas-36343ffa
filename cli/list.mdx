@@ -1,0 +1,128 @@
+---
+title: list
+description: Show all available agreement templates with license info, source attribution, and field counts.
+---
+
+The `list` command displays every template, external template, and recipe available in the current installation. Use `--json` to get machine-readable output for automation and agent workflows.
+
+## Syntax
+
+```bash
+open-agreements list [options]
+```
+
+## Options
+
+<ParamField query="--json" type="boolean">
+  Output a machine-readable JSON envelope with full field definitions for every template. This is the format AI agents use to discover available templates and their required fields.
+</ParamField>
+
+<ParamField query="--json-strict" type="boolean">
+  Same as `--json`, but exits with a non-zero code if any template fails to load its metadata. Useful in CI.
+</ParamField>
+
+<ParamField query="--templates-only" type="boolean">
+  List only bundled internal templates. Excludes external templates and recipes.
+</ParamField>
+
+## Human-readable output
+
+Running `open-agreements list` without flags prints a table with one row per template:
+
+```
+Agreement                                Category     License        Fields   Source           URL
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+bonterms-cloud-terms-v1                  cloud        CC BY 4.0      3/12     Bonterms         https://bonterms.com/...
+common-paper-mutual-nda                  nda          CC BY 4.0      4/10     Common Paper     https://commonpaper.com/...
+nvca-stock-purchase-agreement            financing    recipe         5/18     NVCA             https://nvca.org/...
+yc-safe-post-money                       financing    CC BY-ND 4.0   3/8      Y Combinator     https://www.ycombinator.com/...
+```
+
+The **Fields** column shows `<priority>/<total>` — priority fields are the ones most commonly needed to fill the template.
+
+## Machine-readable JSON output
+
+The `--json` flag returns a versioned envelope:
+
+```json
+{
+  "schema_version": 1,
+  "cli_version": "1.2.3",
+  "items": [
+    {
+      "name": "common-paper-mutual-nda",
+      "category": "nda",
+      "description": "Common Paper Mutual NDA",
+      "license": "CC BY 4.0",
+      "source_url": "https://commonpaper.com/standards/mutual-nda/1.0/",
+      "source": "Common Paper",
+      "attribution_text": "Common Paper Mutual NDA",
+      "fields": [
+        {
+          "name": "party_1_name",
+          "description": "Full legal name of the first party",
+          "priority": true
+        },
+        {
+          "name": "governing_law",
+          "description": "State whose law governs the agreement",
+          "priority": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+Recipe items include additional fields:
+
+```json
+{
+  "name": "nvca-stock-purchase-agreement",
+  "category": "financing",
+  "license_note": "Source document downloaded from nvca.org at runtime. Not redistributable.",
+  "source_version": "2023",
+  "optional": false,
+  "fields": [...]
+}
+```
+
+## Using list in agent workflows
+
+AI agents call `list --json` to discover templates before interviewing users:
+
+```bash
+npx -y open-agreements@latest list --json
+```
+
+The JSON envelope gives agents:
+
+- Every available template ID (the `name` field used with `fill`)
+- Human-readable descriptions for choosing the right template
+- All field names, descriptions, and priority flags for building interview questions
+- License and attribution information for disclosure
+
+<Tip>
+  When building an agent workflow, parse `items[].fields` to determine which fields to ask the user about. Priority fields (`priority: true`) should be asked first.
+</Tip>
+
+## Custom content roots
+
+You can load additional templates from directories outside the package by setting the `OPEN_AGREEMENTS_CONTENT_ROOTS` environment variable:
+
+```bash
+OPEN_AGREEMENTS_CONTENT_ROOTS=/path/to/my-templates open-agreements list
+```
+
+The value is a colon-separated list of absolute or relative directory paths (on macOS/Linux). Each directory should contain `templates/`, `external/`, and/or `recipes/` subdirectories (or those subdirectories nested under `content/`).
+
+Lookup precedence:
+1. Roots listed in `OPEN_AGREEMENTS_CONTENT_ROOTS` (in order)
+2. Bundled package content (default fallback)
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Completed successfully |
+| `1` | Only when using `--json-strict` and at least one template failed to load |

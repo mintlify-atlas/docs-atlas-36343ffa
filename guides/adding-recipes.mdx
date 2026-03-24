@@ -1,0 +1,301 @@
+---
+title: "Adding recipes"
+description: "Create recipe-driven templates for document sources that cannot be redistributed, such as NVCA model financing documents."
+keywords: ["recipes", "NVCA", "non-redistributable", "replacements", "clean", "patch"]
+---
+
+Recipes let OpenAgreements work with documents that are freely downloadable but not redistributable — for example, NVCA model financing documents. Instead of committing the DOCX, a recipe hosts only the transformation instructions. The source document is downloaded from the publisher's URL at fill time.
+
+<Warning>
+  Recipe directories must **never** contain `.docx` files. This is enforced by validation. The source document is copyrighted and must not be committed to the repository.
+</Warning>
+
+## Prerequisites
+
+- A publicly downloadable DOCX source document
+- Understanding of the document's placeholder conventions
+
+## Steps
+
+<Steps>
+  <Step title="Scan the source document">
+    Use the `scan` command to discover all bracketed placeholders in the DOCX:
+
+    ```bash
+    open-agreements scan ~/Downloads/source-document.docx
+    ```
+
+    The report shows:
+    - Short placeholders (likely fill-in fields)
+    - Long alternative clauses (typically left as-is)
+    - Split-run placeholders (where Word splits text across XML elements)
+    - Footnote count
+
+    To generate a draft `replacements.json` from the scan:
+
+    ```bash
+    open-agreements scan ~/Downloads/source-document.docx --output-replacements replacements-draft.json
+    ```
+  </Step>
+
+  <Step title="Create the recipe directory">
+    ```bash
+    mkdir content/recipes/your-recipe-name/
+    ```
+  </Step>
+
+  <Step title="Create metadata.yaml">
+    ```yaml
+    name: Your Document Name
+    description: Brief description of the document
+    source_url: https://example.com/document.docx
+    source_version: "2025-01"
+    license_note: >-
+      Describe the licensing situation and why a recipe is needed.
+    optional: false
+    fields:
+      - name: company_name
+        type: string
+        description: Full legal name
+      - name: amended_restated
+        type: string
+        description: "Amended and Restated or empty"
+        default: ""              # explicit empty → invisible when not provided
+      - name: judicial_district
+        type: string
+        description: Federal judicial district
+        default: District of Delaware  # default value used when not provided
+    priority_fields:
+      - company_name
+    ```
+
+    ### Default value behavior
+
+    How a field renders when no value is provided depends on whether a `default` key is present:
+
+    | Configuration | Rendered output |
+    |---|---|
+    | `default: ""` (explicit empty string) | Field is invisible — no text appears |
+    | No `default` key | Field renders as `_______` — a visible unfilled placeholder |
+    | `default: "some value"` | Field uses the specified text |
+
+    Use explicit empty defaults for optional fields that should disappear when not provided (e.g., `amended_restated`). Omit the default for required fields so the document clearly shows what still needs to be filled.
+  </Step>
+
+  <Step title="Create replacements.json">
+    Map source placeholders (exactly as they appear in the document) to `{tag}` format:
+
+    ```json
+    {
+      "[Company Name]": "{company_name}",
+      "[Date]": "{effective_date}"
+    }
+    ```
+
+    <Warning>
+      Keys must match the **exact** document text. Do not guess placeholder labels — always derive keys from the scan output or by extracting text from the DOCX.
+    </Warning>
+
+    Common pitfalls:
+    - A placeholder labeled `[Insert Company Name]` on a signature page may appear as `[____________]` (underscores) in the document body — use the body text as the key
+    - Case matters: `[Company Counsel Name]` ≠ `[Company counsel name]`
+    - Date patterns vary: `[_____ __, 20___]` vs `[________], 20[__]` — check exact text
+
+    ### Disambiguating generic underscore patterns
+
+    When the same underscore pattern (e.g., `[____________]`) appears multiple times with different meanings, include surrounding context text in the key:
+
+    ```json
+    {
+      "among [____________], a Delaware": "among {company_name}, a Delaware",
+      "[____________] (the \u201cInvestor\u201d)": "{investor_name} (the \u201cInvestor\u201d)"
+    }
+    ```
+
+    The patcher performs **surgical replacement**: it automatically detects the common prefix and suffix between the key and value, then modifies only the differing middle portion in the XML. This preserves formatting on the surrounding context text — no special syntax is needed.
+
+    For example, `"among [____________], a Delaware"` → `"among {company_name}, a Delaware"`:
+    - Common prefix: `"among "` (6 chars)
+    - Common suffix: `", a Delaware"` (13 chars)
+    - Only `[____________]` → `{company_name}` is modified in the XML
+
+    ### Currency and percent fields
+
+    When the source document has `$[amount]` (dollar sign outside the brackets), patching produces `${field_name}`. If a user provides `$1,000,000` as a value, the output becomes `$$1,000,000`.
+
+    The `sanitizeCurrencyValues()` utility handles this automatically — it detects `${field}` patterns in replacements and strips a leading `$` from user values. The verifier also checks for double dollar signs in the output.
+
+    The same issue can occur with percent signs (`%`). Be aware when authoring replacements.
+
+    ### Two types of brackets in NVCA documents
+
+    NVCA documents use brackets for two distinct purposes:
+
+    - **Fill-in fields**: `[Company Name]`, `[____________]` — map these in `replacements.json`
+    - **Optional/alternative clauses**: `[or consultant (excluding service solely as member of the Board)]` — leave these as-is for the drafter to decide
+  </Step>
+
+  <Step title="Create clean.json (if needed)">
+    The cleaner removes content that should not appear in the filled output — footnotes, drafting notes, preliminary commentary, multi-paragraph comment blocks, etc.
+
+    ```json
+    {
+      "removeFootnotes": true,
+      "removeParagraphPatterns": [
+        "^Comment:",
+        "^NOTE:"
+      ],
+      "removeRanges": [
+        {
+          "start": "^MODEL INDEMNIFICATION AGREEMENT$",
+          "end": "against their own directors and officers\\."
+        },
+        {
+          "start": "^\\[Comment:",
+          "end": "\\]\\s*$"
+        }
+      ]
+    }
+    ```
+
+    ### clean.json fields
+
+    | Field | Type | Description |
+    |---|---|---|
+    | `removeFootnotes` | boolean | Remove all footnotes from `word/footnotes.xml` |
+    | `removeBeforePattern` | string | Regex pattern — all paragraphs before the first matching paragraph are removed (cover-page stripping, `document.xml` only) |
+    | `removeParagraphPatterns` | string[] | Regex patterns — any paragraph matching one is removed |
+    | `removeRanges` | `{ start, end }[]` | Remove all paragraphs from the first matching `start` through the first subsequent `end` (inclusive). All occurrences of a range pattern are matched. |
+    | `clearParts` | string[] | OOXML part paths to clear entirely (e.g., `word/footer1.xml`) |
+
+    <Tip>
+      `removeRanges` is useful for multi-paragraph blocks where individual patterns would be brittle. For example, the NVCA indemnification agreement has a 12-paragraph "Preliminary Notes" section — two range entries replace what would otherwise require 15+ individual patterns.
+    </Tip>
+
+    Each range scans paragraphs sequentially: when `start` matches, all paragraphs from that point through the first subsequent `end` match (inclusive) are removed. Matching then resumes from the next paragraph, so the same range pattern can match multiple occurrences in a single document.
+  </Step>
+
+  <Step title="Add normalize.json for post-fill clause fixes (if needed)">
+    Some source documents still contain bracket artifacts after normal fill — trailing `]`, unresolved underscore placeholders, or alternative clauses that should collapse to one branch. Add `normalize.json` to apply explicit post-fill rules.
+
+    ```json
+    {
+      "paragraph_rules": [
+        {
+          "id": "fill-company-counsel-name",
+          "section_heading": "Conditions of the Purchasers' Obligations at Closing",
+          "section_heading_any": ["Qualifications"],
+          "paragraph_contains": "The Purchasers shall have received from",
+          "replacements": {
+            "[___________]": "{company_counsel_name}"
+          },
+          "trim_unmatched_trailing_bracket": true
+        }
+      ]
+    }
+    ```
+
+    Rule behavior:
+
+    | Field | Description |
+    |---|---|
+    | `section_heading` | Primary heading to scope the rule |
+    | `section_heading_any` | Optional heading aliases — useful when source headings differ across versions |
+    | `paragraph_contains` | Required anchor — rule applies only if paragraph contains this text |
+    | `replacements` | Optional token replacements; `{field_name}` is resolved from fill values (or `_______` if missing) |
+    | `trim_unmatched_trailing_bracket` | Removes dangling trailing `]` after replacement |
+
+    This keeps cleanup declarative and versionable, instead of relying on brittle ad hoc parsing scripts.
+  </Step>
+
+  <Step title="Test">
+    ```bash
+    # Validate the recipe schema
+    open-agreements validate
+
+    # Test individual pipeline stages
+    open-agreements recipe clean source.docx -o cleaned.docx --recipe your-recipe-name
+    open-agreements recipe patch cleaned.docx -o patched.docx --recipe your-recipe-name
+
+    # Full pipeline with intermediate files kept for inspection
+    open-agreements recipe run your-recipe-name -d values.json -o output.docx --keep-intermediate
+    ```
+  </Step>
+</Steps>
+
+## Guidance extraction
+
+Source documents often contain expert commentary — footnotes, `[Comment: ...]` blocks, and drafting notes — that explain why fields exist, what the implications of different values are, and how sections interact. The cleaner removes this content to produce a fillable document, but the knowledge is valuable for anyone filling the form.
+
+The `--extract-guidance` flag on `recipe clean` captures all removed content as structured JSON **before** deleting it from the DOCX:
+
+```bash
+open-agreements recipe clean source.docx \
+  -o cleaned.docx \
+  --recipe nvca-indemnification-agreement \
+  --extract-guidance guidance.json
+```
+
+### Output format
+
+```json
+{
+  "extractedFrom": {
+    "sourceHash": "f9b61b4d...",
+    "configHash": "b77c2d27..."
+  },
+  "entries": [
+    {
+      "source": "range",
+      "part": "word/document.xml",
+      "index": 0,
+      "text": "MODEL INDEMNIFICATION AGREEMENT",
+      "groupId": "range-0"
+    },
+    {
+      "source": "pattern",
+      "part": "word/document.xml",
+      "index": 12,
+      "text": "Comment: This section addresses..."
+    },
+    {
+      "source": "footnote",
+      "part": "word/footnotes.xml",
+      "index": 40,
+      "text": "See Delaware General Corporation Law § 145."
+    }
+  ]
+}
+```
+
+Each entry records:
+
+| Field | Description |
+|---|---|
+| `source` | How the content was removed: `footnote`, `pattern`, or `range` |
+| `part` | OOXML part the content came from |
+| `index` | Global extraction order (preserves document position) |
+| `text` | The removed text content |
+| `groupId` | Shared identifier for entries from the same range match (range entries only) |
+
+### Staleness detection
+
+The `extractedFrom` object contains SHA-256 hashes of both the source DOCX and the `clean.json` config. If either changes, re-extract the guidance.
+
+### Licensing note
+
+<Warning>
+  Extracted guidance contains verbatim source text. For non-redistributable sources (like NVCA), the guidance file must **not** be committed to the repository or shipped in the npm package. It is a **local-only, authoring-time** artifact generated on the user's machine.
+</Warning>
+
+For permissive-licensed sources, guidance could be committed, but this is not required.
+
+## Known limitations
+
+- Tracked changes in source documents are not handled
+- Content controls (structured document tags) are not processed
+- Textboxes are not processed
+
+<Note>
+  Headers, footers, and endnotes **are** processed. The patcher uses `enumerateTextParts()` to find all general OOXML text parts in the DOCX.
+</Note>

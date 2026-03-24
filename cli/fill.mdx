@@ -1,0 +1,133 @@
+---
+title: fill
+description: Render a filled DOCX from a template by supplying field values via a JSON data file or inline --set flags.
+---
+
+The `fill` command reads a template, substitutes all `{tag}` placeholders with the values you provide, and writes a signed-ready DOCX to disk.
+
+## Syntax
+
+```bash
+open-agreements fill <template-id> [options]
+```
+
+## Parameters
+
+<ParamField path="template-id" type="string" required>
+  The template, external template, or recipe ID to fill. Run `open-agreements list` to see available IDs.
+</ParamField>
+
+## Options
+
+<ParamField query="-d, --data <json-file>" type="string">
+  Path to a JSON file containing field values. Keys are field names; values are strings.
+</ParamField>
+
+<ParamField query="--values <json-file>" type="string">
+  Alias for `--data`.
+</ParamField>
+
+<ParamField query="-o, --output <path>" type="string">
+  Output file path for the rendered DOCX. Defaults to `<template-id>-filled.docx` in the current directory.
+</ParamField>
+
+<ParamField query="--set <key=value>" type="string">
+  Set a single field value inline. Repeat the flag to set multiple fields. Values set with `--set` override values loaded from `--data`.
+</ParamField>
+
+<ParamField query="--memo [format]" type="string">
+  Generate a memo artifact alongside the filled document. Supported formats: `json`, `markdown`, or `both` (default when flag is present). Only supported for employment templates.
+</ParamField>
+
+<ParamField query="--memo-json <path>" type="string">
+  Output path for the memo JSON file. Defaults to `<output-basename>.memo.json`.
+</ParamField>
+
+<ParamField query="--memo-md <path>" type="string">
+  Output path for the memo Markdown file. Defaults to `<output-basename>.memo.md`.
+</ParamField>
+
+<ParamField query="--memo-jurisdiction <name>" type="string">
+  Jurisdiction override used for memo warning rules.
+</ParamField>
+
+<ParamField query="--memo-baseline <template-id>" type="string">
+  Baseline template ID for deterministic variance checks in the memo.
+</ParamField>
+
+## Template resolution order
+
+The CLI searches for the template ID in this order:
+
+1. Bundled `templates/` (CC BY 4.0 internal templates)
+2. `external/` (CC BY-ND 4.0 templates such as YC SAFEs)
+3. `recipes/` (non-redistributable sources such as NVCA documents)
+
+If the ID is not found in any location, the CLI prints the available IDs and exits with a non-zero code.
+
+## Examples
+
+<CodeGroup>
+
+```bash Using a data file
+open-agreements fill common-paper-mutual-nda -d data.json -o my-nda.docx
+```
+
+```bash Using inline --set flags
+open-agreements fill common-paper-mutual-nda \
+  --set party_1_name="Acme Corp" \
+  --set governing_law="Delaware"
+```
+
+```bash Recipe template
+open-agreements fill nvca-stock-purchase-agreement -d deal.json -o spa.docx
+```
+
+```bash Employment offer letter with memo
+open-agreements fill openagreements-employment-offer-letter \
+  -d employee.json \
+  -o offer.docx \
+  --memo
+```
+
+</CodeGroup>
+
+### Sample data file
+
+```json
+{
+  "party_1_name": "Acme Corp",
+  "party_1_email": "legal@acme.com",
+  "party_2_name": "Beta Inc",
+  "party_2_email": "legal@betainc.com",
+  "effective_date": "January 1, 2026",
+  "governing_law": "Delaware"
+}
+```
+
+### Sample output
+
+```
+Filled Common Paper Mutual NDA
+Output: /path/to/my-nda.docx
+Fields used: party_1_name, party_1_email, party_2_name, party_2_email, effective_date, governing_law
+```
+
+## Priority fields
+
+Each template declares a set of `priority_fields` in its metadata. If any priority fields are missing from your data, the CLI prints a warning but still produces the output file:
+
+```
+Note: 2 priority fields are unfilled: party_1_name, governing_law
+```
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Fill completed successfully |
+| `1` | Template not found, a required field is invalid, or an internal error occurred |
+
+<Note>
+  Templates with `allow_derivatives: false` in their metadata cannot be filled from the `templates/` directory. If you need to fill such a template, use the recipe pipeline via `open-agreements recipe run`.
+</Note>

@@ -1,0 +1,63 @@
+---
+title: "Compliance skills"
+description: "AI agent skills for ISO 27001 and SOC 2 compliance work. Markdown-only procedural guidance — no scripts executed, no secrets required, evidence stays local."
+---
+
+Open Agreements includes three AI agent skills for ISO 27001 and SOC 2 compliance work. Each skill is a markdown-only procedural guide: your agent reads the instructions and runs CLI commands on your behalf. No scripts are executed automatically and no data leaves your machine.
+
+Developed with [Hazel Castro](https://internalisoaudit.com) (ISO 27001 Lead Auditor, 14+ years, 100+ audits). All control guidance uses [NIST SP 800-53](https://csrc.nist.gov/publications/detail/sp/800-53/rev-5/final) (public domain) as the canonical reference.
+
+## Key characteristics
+
+- **Markdown-only** — procedural guidance your agent reads and follows; no automatic script execution
+- **No secrets required** — CLI commands use your existing local credentials
+- **Evidence stays local** — all outputs go to your local filesystem, never to an external service
+- **IP-clean** — ISO 27001 controls referenced by section ID only; descriptions based on NIST SP 800-53 (public domain)
+
+## Available skills
+
+<Columns cols={3}>
+  <Card title="ISO 27001 evidence collection" icon="folder-open" href="/compliance/iso-27001-evidence">
+    Collect, organize, and validate evidence for ISO 27001 and SOC 2 audits. API-first approach for AWS, Azure, and GCP. Produces timestamped, auditor-ready evidence packages.
+  </Card>
+  <Card title="ISO 27001 internal audit" icon="clipboard-check" href="/compliance/iso-27001-audit">
+    Run a structured internal audit against ISO 27001:2022. Walk through controls by domain, identify gaps, and generate findings with corrective action recommendations.
+  </Card>
+  <Card title="SOC 2 readiness" icon="shield-check" href="/compliance/soc2-readiness">
+    Assess SOC 2 Type II readiness. Map Trust Services Criteria to controls, identify gaps, and build a prioritized remediation plan with NIST SP 800-53 cross-mapping.
+  </Card>
+</Columns>
+
+## Install
+
+Install each skill individually using the `skills` CLI:
+
+<CodeGroup>
+
+```bash ISO 27001 evidence collection
+npx skills add open-agreements/open-agreements --skill iso-27001-evidence-collection
+```
+
+```bash ISO 27001 internal audit
+npx skills add open-agreements/open-agreements --skill iso-27001-internal-audit
+```
+
+```bash SOC 2 readiness
+npx skills add open-agreements/open-agreements --skill soc2-readiness
+```
+
+</CodeGroup>
+
+Browse the full skill catalog at [skills.sh/open-agreements](https://skills.sh/open-agreements).
+
+## Framework coverage
+
+| Skill | ISO 27001:2022 | SOC 2 Type II | NIST SP 800-53 Rev 5 |
+|-------|:-:|:-:|:-:|
+| ISO 27001 evidence collection | Yes | Yes | Yes |
+| ISO 27001 internal audit | Yes | Yes | Yes |
+| SOC 2 readiness | Yes | Yes | Yes |
+
+<Note>
+  All three skills can be used together. A common workflow is: run the internal audit skill to identify gaps, use the evidence collection skill to gather supporting evidence, then use the SOC 2 readiness skill if you are pursuing dual-framework compliance.
+</Note>

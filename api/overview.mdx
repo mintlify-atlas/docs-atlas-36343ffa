@@ -1,0 +1,211 @@
+---
+title: "Library API overview"
+description: "Complete reference for all public exports in the open-agreements npm package."
+---
+
+The `open-agreements` package exposes a stable TypeScript API for filling legal agreement templates, validating template directories, running recipe pipelines, and managing closing checklists.
+
+## Installation
+
+```bash
+npm install open-agreements
+```
+
+<Note>
+Requires **Node.js >= 20**. All file I/O is synchronous unless otherwise noted. Async functions are noted with `Promise<…>` return types.
+</Note>
+
+## Quick example
+
+```typescript
+import { fillTemplate } from 'open-agreements';
+
+const result = await fillTemplate({
+  templateDir: './templates/common-paper-mutual-nda',
+  values: {
+    party_1_name: 'Acme Corp',
+    party_2_name: 'Globex Inc',
+    effective_date: '2025-01-01',
+  },
+  outputPath: './output/nda.docx',
+});
+
+console.log(`Filled: ${result.outputPath}`);
+console.log(`Fields used: ${result.fieldsUsed.join(', ')}`);
+```
+
+## Imports
+
+```typescript
+import {
+  fillTemplate,
+  runExternalFill,
+  loadMetadata,
+  validateMetadata,
+  loadRecipeMetadata,
+  validateRecipeMetadata,
+  loadExternalMetadata,
+  validateExternalMetadata,
+  validateTemplate,
+  validateLicense,
+  validateOutput,
+  validateRecipe,
+  validateExternal,
+  assessScanMetadataCoverage,
+  runRecipe,
+  cleanDocument,
+  patchDocument,
+  verifyOutput,
+  ensureSourceDocx,
+  checkRecipeSourceDrift,
+  computeSourceStructureSignature,
+  buildChecklistTemplateContext,
+  applyChecklistPatch,
+  importChecklistFromDocx,
+  validateChecklistPatch,
+  computeChecklistPatchHash,
+  listTemplateItems,
+  listTemplateEntries,
+  findTemplateDir,
+} from 'open-agreements';
+```
+
+## Exports by category
+
+### Template engine
+
+Fill DOCX templates with field values. The engine runs a unified pipeline: coerce types, compute display fields, apply clean/patch transforms (if configured), render with `docx-templates`, then verify the output.
+
+| Export | Description |
+|--------|-------------|
+| `fillTemplate(options)` | Fill a managed template from `templates/` directory |
+| `runExternalFill(options)` | Fill a third-party DOCX from `external/` with SHA-256 integrity check |
+| `FillOptions` | Input options type for `fillTemplate` |
+| `FillResult` | Return type of `fillTemplate` |
+| `ExternalFillOptions` | Input options type for `runExternalFill` |
+| `ExternalFillResult` | Return type of `runExternalFill` |
+
+### Metadata
+
+Load and validate `metadata.yaml` files using Zod schemas.
+
+| Export | Description |
+|--------|-------------|
+| `loadMetadata(templateDir)` | Load and parse a template's `metadata.yaml` |
+| `validateMetadata(templateDir)` | Validate metadata YAML, returns `{ valid, errors }` |
+| `loadRecipeMetadata(recipeDir)` | Load and parse a recipe's `metadata.yaml` |
+| `validateRecipeMetadata(recipeDir)` | Validate recipe metadata |
+| `loadExternalMetadata(externalDir)` | Load and parse an external template's `metadata.yaml` |
+| `validateExternalMetadata(externalDir)` | Validate external metadata |
+| `loadCleanConfig(recipeDir)` | Load `clean.json` from a recipe/template directory |
+| `TemplateMetadataSchema` | Zod schema for internal template metadata |
+| `RecipeMetadataSchema` | Zod schema for recipe metadata |
+| `ExternalMetadataSchema` | Zod schema for external template metadata |
+| `CleanConfigSchema` | Zod schema for `clean.json` |
+| `FieldDefinitionSchema` | Zod schema for a single field definition |
+| `LicenseEnum` | Zod enum of allowed license identifiers |
+| `TemplateMetadata` | TypeScript type |
+| `RecipeMetadata` | TypeScript type |
+| `ExternalMetadata` | TypeScript type |
+| `CleanConfig` | TypeScript type |
+| `FieldDefinition` | TypeScript type |
+| `License` | TypeScript type (`'CC-BY-4.0' \| 'CC0-1.0' \| 'CC-BY-ND-4.0'`) |
+
+### Validation
+
+Validate template directories, license compliance, rendered output, and recipe structure.
+
+| Export | Description |
+|--------|-------------|
+| `validateTemplate(templateDir, templateId)` | Cross-check DOCX placeholders against metadata fields |
+| `validateLicense(templateDir, templateId)` | Check license attribution requirements |
+| `validateOutput(sourceDocxPath, outputDocxPath)` | Verify heading count is preserved after render |
+| `validateRecipe(recipeDir, recipeId, options?)` | Validate a recipe directory structure and `replacements.json` |
+| `validateExternal(externalDir, externalId)` | Validate external template directory including SHA-256 integrity |
+| `assessScanMetadataCoverage(input)` | Compare scanned placeholders against metadata coverage |
+| `TemplateValidationResult` | Return type of `validateTemplate` |
+| `LicenseValidationResult` | Return type of `validateLicense` |
+| `OutputValidationResult` | Return type of `validateOutput` |
+| `RecipeValidationResult` | Return type of `validateRecipe` |
+| `ExternalValidationResult` | Return type of `validateExternal` |
+| `ScanMetadataCoverageReport` | Return type of `assessScanMetadataCoverage` |
+
+### Recipe engine
+
+Run the full recipe pipeline (clean → patch → fill → verify) or execute individual stages.
+
+| Export | Description |
+|--------|-------------|
+| `runRecipe(options)` | Run the full recipe pipeline |
+| `cleanDocument(inputPath, outputPath, config, options?)` | Remove footnotes, patterns, and ranges from a DOCX |
+| `patchDocument(inputPath, outputPath, replacements, options?)` | Replace bracketed placeholders with template tags |
+| `verifyOutput(outputPath, values, replacements, cleanConfig?, cleanedSourcePath?)` | Verify the rendered output |
+| `ensureSourceDocx(recipeId, metadata)` | Download or locate the source DOCX for a recipe |
+| `checkRecipeSourceDrift(input)` | Detect structural drift between recipe config and source document |
+| `computeSourceStructureSignature(docxPath)` | Compute paragraph/placeholder signature of a DOCX |
+| `RecipeRunOptions` | Input options type for `runRecipe` |
+| `RecipeRunResult` | Return type of `runRecipe` |
+| `VerifyResult` | Return type of `verifyOutput` |
+| `VerifyCheck` | Individual check within a `VerifyResult` |
+
+### Closing checklist
+
+Build, validate, and apply structured patches to closing checklists.
+
+| Export | Description |
+|--------|-------------|
+| `buildChecklistTemplateContext(data)` | Build template values for a closing-checklist DOCX render |
+| `validateChecklistPatch(input)` | Dry-run validate a patch envelope against a checklist |
+| `applyChecklistPatch(input)` | Apply a pre-validated patch to a checklist |
+| `importChecklistFromDocx(options)` | Diff a rendered DOCX against canonical state, produce patch |
+| `computeChecklistPatchHash(patch)` | Compute a deterministic SHA-256 hash of a patch envelope |
+| `applyChecklistPatchOperations(root, operations)` | Apply RFC 6902 operations in-place |
+| `ClosingChecklistSchema` | Zod schema for the full checklist document |
+| `ChecklistPatchEnvelopeSchema` | Zod schema for a patch envelope |
+| `ChecklistStageEnum` | Zod enum: `PRE_SIGNING \| SIGNING \| CLOSING \| POST_CLOSING` |
+| `ChecklistEntryStatusEnum` | Zod enum for entry status values |
+
+### Template listing
+
+Discover available templates programmatically.
+
+| Export | Description |
+|--------|-------------|
+| `listTemplateItems(opts?)` | List all templates with metadata and field info |
+| `listTemplateEntries()` | List template entries with `id` and `dir` |
+| `findTemplateDir(templateId)` | Find the directory for a given template ID |
+| `TemplateListItem` | Type describing a listed template |
+| `TemplateListField` | Type describing a field within a listed template |
+| `ContentEntry` | Type with `id`, `dir`, `baseDir` |
+
+### Command generation
+
+Generate fill commands programmatically for different AI coding environments.
+
+| Export | Description |
+|--------|-------------|
+| `ToolCommandAdapter` | Interface for command generation adapters |
+| `ClaudeCodeAdapter` | Adapter that generates `claude` CLI fill commands |
+
+## API reference pages
+
+<CardGroup cols={2}>
+  <Card title="fillTemplate" href="/api/fill-template" icon="file-pen">
+    Fill templates and run the external fill pipeline
+  </Card>
+  <Card title="Metadata" href="/api/metadata" icon="database">
+    Load and validate metadata YAML files and schemas
+  </Card>
+  <Card title="Validation" href="/api/validation" icon="circle-check">
+    Validate template directories, licenses, and output
+  </Card>
+  <Card title="Recipe engine" href="/api/recipe-engine" icon="flask">
+    Run the recipe pipeline and individual pipeline stages
+  </Card>
+  <Card title="Closing checklist" href="/api/checklist" icon="list-check">
+    Build, patch, and import closing checklists
+  </Card>
+  <Card title="MCP tools" href="/api/mcp-tools" icon="plug">
+    Hosted connector and local MCP package tool reference
+  </Card>
+</CardGroup>

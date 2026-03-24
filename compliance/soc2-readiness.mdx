@@ -1,0 +1,211 @@
+---
+title: "SOC 2 readiness"
+description: "Assess SOC 2 Type II readiness. Map Trust Services Criteria to controls, identify gaps, and build a prioritized remediation plan with NIST SP 800-53 cross-mapping."
+---
+
+Assess readiness for a SOC 2 Type II audit. This skill walks through the Trust Services Criteria, identifies gaps, maps to NIST controls, and generates a prioritized remediation plan.
+
+## Install
+
+```bash
+npx skills add open-agreements/open-agreements --skill soc2-readiness
+```
+
+## Security model
+
+- **No scripts executed** — markdown-only procedural guidance
+- **No secrets required** — works with reference checklists
+- **Evidence stays local** — all collection outputs go to your local filesystem
+- **IP-clean** — AICPA Trust Services Criteria are publicly cited; descriptions are original writing referencing NIST SP 800-53 (public domain)
+
+## When to use this skill
+
+Activate this skill when:
+
+- **First SOC 2 preparation** — building controls from scratch for an initial Type I or Type II audit
+- **Pre-audit readiness check** — 4–8 weeks before the audit window opens
+- **Gap analysis after scope change** — new systems, services, or trust criteria added
+- **Remediation planning** — translating audit findings into actionable work items
+- **Dual-framework mapping** — already pursuing ISO 27001 and need SOC 2 overlap analysis
+
+<Note>
+  SOC 2 and ISO 27001 share approximately 70% control overlap. If you are pursuing both frameworks, run this skill alongside the [ISO 27001 internal audit](/compliance/iso-27001-audit) skill to identify shared evidence.
+</Note>
+
+## Trust Services Criteria
+
+SOC 2 is organized around five Trust Services Categories. **Security (CC)** is always required; others are optional based on your service.
+
+<Tabs>
+  <Tab title="Security (CC)">
+    **Always required.** 33 criteria covering the foundational security controls that protect your system.
+
+    | Criteria group | Focus |
+    |---------------|-------|
+    | CC 1 (5 criteria) | Control environment — governance, ethics, organizational structure |
+    | CC 2 (3 criteria) | Communication and information |
+    | CC 3 (4 criteria) | Risk assessment |
+    | CC 4 (2 criteria) | Monitoring activities |
+    | CC 5 (3 criteria) | Control activities |
+    | CC 6 (8 criteria) | Logical and physical access controls |
+    | CC 7 (5 criteria) | System operations — monitoring, incident response, recovery |
+    | CC 8 (1 criterion) | Change management |
+    | CC 9 (2 criteria) | Risk mitigation and vendor management |
+  </Tab>
+  <Tab title="Availability (A)">
+    **Required for SaaS with uptime SLAs.** 3 criteria.
+
+    Covers system availability commitments, capacity planning, and environmental protections. Include this category if your customers rely on documented uptime guarantees.
+  </Tab>
+  <Tab title="Processing Integrity (PI)">
+    **Required for data processing services.** 4 criteria.
+
+    Covers completeness, validity, accuracy, timeliness, and authorization of system processing. Include this category if your service transforms or processes data on behalf of customers.
+  </Tab>
+  <Tab title="Confidentiality (C)">
+    **Required when handling confidential data.** 2 criteria.
+
+    Covers how confidential information is identified, protected, and disposed of. Include this category if your service stores or processes information designated as confidential.
+  </Tab>
+  <Tab title="Privacy (P)">
+    **Required when processing PII.** 7 criteria.
+
+    Covers collection, use, retention, disclosure, and disposal of personal information. Include this category if your service processes personal data.
+  </Tab>
+</Tabs>
+
+## SOC 2 vs. ISO 27001
+
+| Dimension | SOC 2 | ISO 27001 |
+|-----------|-------|-----------|
+| Governing body | AICPA | ISO/IEC |
+| Geography | Primarily US/Canada | Global |
+| Type | Attestation report by CPA | Certification by audit body |
+| Scope | Service-specific | Organization-wide ISMS |
+| Controls | Flexible (you define) | 93 Annex A controls |
+| Output | SOC 2 report | Certificate |
+| Control overlap | ~70% overlap with ISO 27001 | ~70% overlap with SOC 2 CC |
+
+## Workflow
+
+<Steps>
+  <Step title="Define scope and categories">
+    1. Identify the **service** being audited (product name, description, system boundaries)
+    2. Select **Trust Services Categories** using this decision tree:
+
+    ```
+    What service is being audited?
+    ├── SaaS product         → Security + Availability
+    │                          (+ Confidentiality if you handle sensitive data)
+    ├── Data processing      → Security + Processing Integrity + Confidentiality
+    ├── Infrastructure       → Security + Availability
+    ├── API service          → Security (+ Processing Integrity if you transform data)
+    │
+    Do you handle PII?
+    ├── YES → Add Privacy
+    ├── NO  → Skip Privacy
+    │
+    Do you have uptime SLAs?
+    ├── YES → Include Availability
+    └── NO  → Optional (customers expect it for SaaS)
+    ```
+
+    3. Define **system boundaries**: infrastructure, software, people, procedures, data
+    4. Document **sub-service organizations** (cloud providers, payment processors, etc.)
+    5. Determine **audit type**: Type I (point-in-time) or Type II (period of time, typically 6–12 months)
+  </Step>
+
+  <Step title="Assess current state">
+    For each applicable Common Criterion (CC), assess whether controls are:
+
+    - **Designed** — the control exists on paper
+    - **Implemented** — the control is operating
+    - **Effective** — the control achieves its objective and evidence exists
+
+    The NIST SP 800-53 cross-mapping table below identifies what you need for each criterion.
+  </Step>
+
+  <Step title="Map controls to criteria">
+    Use the NIST and ISO cross-reference to identify control gaps. Key mappings for the Security (CC) category:
+
+    | Criterion | Focus | NIST controls | ISO cross-reference |
+    |-----------|-------|---------------|---------------------|
+    | CC 6.1 | Access control | AC-2, AC-3, IA-2, SC-28 | A.5.15, A.8.5, A.8.24 |
+    | CC 6.2 | Access provisioning | AC-2, PS-4, PS-5 | A.5.18, A.6.5 |
+    | CC 6.6 | Threat detection | RA-5, SI-4 | A.8.8, A.8.16 |
+    | CC 7.2 | Anomaly detection | AU-6, SI-4 | A.8.15, A.8.16 |
+    | CC 7.3 | Incident response | IR-4 | A.5.24, A.5.25 |
+    | CC 7.5 | Recovery | CP-4, CP-9, CP-10 | A.5.30, A.8.13 |
+    | CC 8.1 | Change control | CM-3, CM-5, SA-3 | A.8.9, A.8.25, A.8.32 |
+    | CC 9.2 | Vendor management | AC-20, SA-9 | A.5.19, A.5.22 |
+
+    For the full criteria mapping across all nine CC groups, refer to the embedded `rules/` files installed with the skill.
+  </Step>
+
+  <Step title="Generate gap analysis">
+    Document each gap using this structure:
+
+    ```markdown
+    ## Gap: [CC x.x] — [Brief description]
+
+    **Current state**: [What exists today]
+    **Required state**: [What the auditor expects]
+    **Gap**: [What is missing]
+    **Remediation**:
+    1. [Specific action item]
+    2. [Specific action item]
+    **Priority**: Critical / High / Medium / Low
+    **Effort**: [Days/weeks to remediate]
+    **Owner**: [Person responsible]
+    **Evidence needed**: [What to collect after fix]
+    ```
+  </Step>
+
+  <Step title="Build remediation plan">
+    Prioritize gaps by audit impact:
+
+    1. **Critical** — audit will fail without this (CC 6.1, 6.2, 7.2, 7.5, 8.1)
+    2. **High** — likely finding if not addressed (CC 1.4, 3.2, 6.6, 7.3)
+    3. **Medium** — auditor may note but unlikely to be a formal finding
+    4. **Low** — best practice, not strictly required
+  </Step>
+
+  <Step title="Generate readiness report">
+    Structure the final readiness assessment as:
+
+    1. **Executive summary** — overall readiness percentage, estimated time to audit-ready
+    2. **Scope** — service description, trust categories, audit type
+    3. **Control matrix** — all applicable criteria with status (designed / implemented / effective)
+    4. **Gap analysis** — prioritized list of gaps with remediation plan
+    5. **Timeline** — remediation milestones leading to the audit window
+  </Step>
+</Steps>
+
+## Top SOC 2 failures
+
+| # | Criterion | Common failure | Fix |
+|---|-----------|---------------|-----|
+| 1 | CC 6.1 | MFA not universal | Enforce MFA on all systems with sensitive data |
+| 2 | CC 6.2 | Access not revoked on termination | Automate deprovisioning; verify within 24 hours |
+| 3 | CC 7.2 | No log monitoring | Configure alerts for auth failures and privilege changes |
+| 4 | CC 8.1 | No change management | Require PR reviews; document the deployment process |
+| 5 | CC 7.5 | Backups never tested | Restore from backup quarterly; document results |
+| 6 | CC 3.2 | No risk assessment | Conduct and document an annual risk assessment |
+| 7 | CC 6.6 | No vulnerability scanning | Deploy automated scanning; remediate criticals within 30 days |
+| 8 | CC 1.4 | Security training incomplete | Require annual training; track completion |
+| 9 | CC 9.2 | Vendor risk not assessed | Maintain vendor register; collect SOC 2 reports from vendors |
+| 10 | CC 7.3 | No incident response plan | Document the plan; conduct a tabletop exercise |
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| First SOC 2, no existing controls | Start with CC 6 (access) and CC 8 (change management) — fastest to implement |
+| Already have ISO 27001 | Map Annex A controls to SOC 2 CC; approximately 70% are already covered |
+| Auditor requests evidence you don't have | Collect it now; note in the system description if the control was implemented mid-period |
+| Multiple environments (prod/staging/dev) | Only the production environment needs to be in scope; document the boundaries clearly |
+| Sub-service org (AWS/GCP/Azure) | Use the SOC 2 Type II report from the provider; document which controls they cover |
+
+## Attribution
+
+SOC 2 criteria mapping and readiness procedures developed with [Internal ISO Audit](https://internalisoaudit.com) — Hazel Castro, ISO 27001 Lead Auditor, 14+ years experience, 100+ audits completed.

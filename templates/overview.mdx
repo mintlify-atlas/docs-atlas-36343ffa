@@ -1,0 +1,122 @@
+---
+title: "Template catalog"
+description: "28 standard legal agreement templates across three tiers: internal (CC BY 4.0), external (CC BY-ND 4.0), and recipe-driven (downloaded at runtime)."
+---
+
+OpenAgreements ships 28 templates across three tiers. Run `open-agreements list` to see the full inventory with field counts and license info.
+
+## Template tiers
+
+| Tier | Count | Source | License | How it works |
+|------|-------|--------|---------|--------------|
+| Internal | 17 | Common Paper, Bonterms, OpenAgreements | CC BY 4.0 | Shipped in the npm package |
+| External | 4 | Y Combinator | CC BY-ND 4.0 | Vendored unchanged |
+| Recipes | 7 | NVCA | Not redistributable | Downloaded from nvca.org at runtime |
+
+<CardGroup cols={2}>
+  <Card title="Internal templates" icon="file-text" href="/templates/internal">
+    CC BY 4.0 templates shipped in the package. NDAs, cloud terms, employment forms, contractor agreements, and more.
+  </Card>
+  <Card title="External templates" icon="shield" href="/templates/external">
+    Y Combinator SAFEs vendored unchanged under CC BY-ND 4.0. Four instruments covering all standard YC SAFE variants.
+  </Card>
+  <Card title="Recipe-driven templates" icon="download" href="/templates/recipes">
+    NVCA financing documents. OpenAgreements ships only transformation instructions and downloads source files from nvca.org at runtime.
+  </Card>
+</CardGroup>
+
+## Discovering templates
+
+```bash
+# Human-readable list with license info and field counts
+open-agreements list
+
+# Machine-readable JSON (used by AI agents and automation)
+open-agreements list --json
+```
+
+## Full template list
+
+### NDAs
+
+| Template | Source | License |
+|----------|--------|---------|
+| `bonterms-mutual-nda` | Bonterms | CC BY 4.0 |
+| `common-paper-mutual-nda` | Common Paper | CC BY 4.0 |
+| `common-paper-one-way-nda` | Common Paper | CC BY 4.0 |
+
+### Cloud terms
+
+| Template | Source | License |
+|----------|--------|---------|
+| `common-paper-cloud-service-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-csa-with-ai` | Common Paper | CC BY 4.0 |
+| `common-paper-csa-with-sla` | Common Paper | CC BY 4.0 |
+| `common-paper-csa-without-sla` | Common Paper | CC BY 4.0 |
+| `common-paper-csa-click-through` | Common Paper | CC BY 4.0 |
+
+### Data and privacy
+
+| Template | Source | License |
+|----------|--------|---------|
+| `common-paper-data-processing-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-business-associate-agreement` | Common Paper | CC BY 4.0 |
+
+### Services and contractors
+
+| Template | Source | License |
+|----------|--------|---------|
+| `common-paper-professional-services-agreement` | Common Paper | CC BY 4.0 |
+| `bonterms-professional-services-agreement` | Bonterms | CC BY 4.0 |
+| `common-paper-independent-contractor-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-statement-of-work` | Common Paper | CC BY 4.0 |
+
+### Commercial agreements
+
+| Template | Source | License |
+|----------|--------|---------|
+| `common-paper-order-form` | Common Paper | CC BY 4.0 |
+| `common-paper-order-form-with-sla` | Common Paper | CC BY 4.0 |
+| `common-paper-software-license-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-amendment` | Common Paper | CC BY 4.0 |
+| `common-paper-letter-of-intent` | Common Paper | CC BY 4.0 |
+| `common-paper-term-sheet` | Common Paper | CC BY 4.0 |
+| `common-paper-partnership-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-pilot-agreement` | Common Paper | CC BY 4.0 |
+| `common-paper-design-partner-agreement` | Common Paper | CC BY 4.0 |
+
+### AI addenda
+
+| Template | Source | License |
+|----------|--------|---------|
+| `common-paper-ai-addendum` | Common Paper | CC BY 4.0 |
+| `common-paper-ai-addendum-in-app` | Common Paper | CC BY 4.0 |
+
+### Employment
+
+| Template | Source | License |
+|----------|--------|---------|
+| `openagreements-employment-offer-letter` | OpenAgreements | CC BY 4.0 |
+| `openagreements-employee-ip-inventions-assignment` | OpenAgreements | CC BY 4.0 |
+| `openagreements-employment-confidentiality-acknowledgement` | OpenAgreements | CC BY 4.0 |
+
+### SAFEs (external — CC BY-ND 4.0)
+
+| Template | Description |
+|----------|-------------|
+| `yc-safe-valuation-cap` | Post-Money SAFE with valuation cap, no discount |
+| `yc-safe-mfn` | Post-Money SAFE with most-favored-nation clause |
+| `yc-safe-discount` | Post-Money SAFE with discount, no valuation cap |
+| `yc-safe-pro-rata-side-letter` | Pro-rata rights side letter |
+
+### NVCA financing documents (recipes)
+
+| Template | Description |
+|----------|-------------|
+| `nvca-stock-purchase-agreement` | Series preferred stock purchase agreement |
+| `nvca-certificate-of-incorporation` | Certificate of incorporation for Delaware C-corp |
+| `nvca-investors-rights-agreement` | Investor rights including registration, information rights |
+| `nvca-management-rights-letter` | Management rights letter for VCOC compliance |
+| `nvca-rofr-co-sale-agreement` | Right of first refusal and co-sale agreement |
+| `nvca-voting-agreement` | Voting agreement for board composition |
+| `nvca-indemnification-agreement` | Director and officer indemnification agreement |

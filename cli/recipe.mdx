@@ -1,0 +1,262 @@
+---
+title: recipe
+description: Work with recipe-based document pipelines that download, clean, patch, and fill non-redistributable source documents such as NVCA financing templates.
+---
+
+The `recipe` command group manages the multi-stage pipeline used to transform non-redistributable source documents (such as NVCA model documents) into filled, signable DOCX files. Because these documents cannot be shipped inside the package, the pipeline downloads them at runtime, removes expert commentary, substitutes `{tag}` placeholders, and fills the resulting template.
+
+## Pipeline stages
+
+```
+source.docx  →  [clean]  →  cleaned.docx  →  [patch]  →  patched.docx  →  [fill]  →  output.docx
+```
+
+| Stage | What it does |
+|-------|--------------|
+| **clean** | Removes footnotes, comments, and drafting notes from the source document |
+| **patch** | Applies `replacements.json` to convert bracketed placeholders to `{tag}` tokens |
+| **fill** | Substitutes `{tag}` tokens with your field values and produces the final DOCX |
+
+## Subcommands
+
+### recipe run
+
+Executes the full pipeline in a single command. Downloads the source document if not already cached, then runs clean → patch → fill → verify.
+
+```bash
+open-agreements recipe run <recipe-id> [options]
+```
+
+<ParamField path="recipe-id" type="string" required>
+  The recipe ID to run. Run `open-agreements list` to see available recipe IDs.
+</ParamField>
+
+<ParamField query="-i, --input <path>" type="string">
+  Path to an already-downloaded source DOCX file. If omitted, the CLI auto-downloads the source from the URL defined in the recipe.
+</ParamField>
+
+<ParamField query="-o, --output <path>" type="string">
+  Output file path for the filled DOCX. Defaults to `<recipe-id>-filled.docx`.
+</ParamField>
+
+<ParamField query="-d, --data <json-file>" type="string">
+  Path to a JSON file with field values.
+</ParamField>
+
+<ParamField query="--values <json-file>" type="string">
+  Alias for `--data`.
+</ParamField>
+
+<ParamField query="--keep-intermediate" type="boolean">
+  Preserve intermediate files (`cleaned.docx`, `patched.docx`) in the working directory for debugging.
+</ParamField>
+
+<ParamField query="--computed-out <path>" type="string">
+  Write a computed interaction artifact JSON to the specified path. This JSON captures field values and computed outputs for audit purposes.
+</ParamField>
+
+<ParamField query="--no-normalize-brackets" type="boolean">
+  Disable post-fill bracket artifact normalization. By default, any unfilled brackets remaining after the fill stage are normalized.
+</ParamField>
+
+**Examples:**
+
+<CodeGroup>
+
+```bash Basic run
+open-agreements recipe run nvca-stock-purchase-agreement -d deal.json -o spa.docx
+```
+
+```bash Keep intermediate files for debugging
+open-agreements recipe run nvca-indemnification-agreement \
+  -d values.json \
+  -o output.docx \
+  --keep-intermediate
+```
+
+```bash Capture computed audit artifact
+open-agreements recipe run nvca-stock-purchase-agreement \
+  -d deal.json \
+  -o spa.docx \
+  --computed-out computed.json
+```
+
+</CodeGroup>
+
+---
+
+### recipe clean
+
+Runs only the clean stage of the pipeline. Removes footnotes, comments, and drafting notes from the source document according to the recipe's `clean.json` configuration.
+
+```bash
+open-agreements recipe clean <input> -o <output> --recipe <id> [options]
+```
+
+<ParamField path="input" type="string" required>
+  Path to the source DOCX file to clean.
+</ParamField>
+
+<ParamField query="-o, --output <path>" type="string" required>
+  Output path for the cleaned DOCX.
+</ParamField>
+
+<ParamField query="--recipe <id>" type="string" required>
+  The recipe ID whose `clean.json` configuration to use.
+</ParamField>
+
+<ParamField query="--extract-guidance <path>" type="string">
+  Extract all removed content (footnotes, comments, drafting notes) as a structured guidance JSON file. The guidance captures the exact language of domain experts and can be referenced by AI agents or human authors when filling the form.
+</ParamField>
+
+**Examples:**
+
+<CodeGroup>
+
+```bash Clean a document
+open-agreements recipe clean source.docx \
+  -o cleaned.docx \
+  --recipe nvca-indemnification-agreement
+```
+
+```bash Clean and extract guidance
+open-agreements recipe clean source.docx \
+  -o cleaned.docx \
+  --recipe nvca-indemnification-agreement \
+  --extract-guidance guidance.json
+```
+
+</CodeGroup>
+
+The `--extract-guidance` flag produces a JSON file with every removed entry tagged by source type and document position:
+
+```json
+{
+  "extractedFrom": {
+    "sourceHash": "f9b61b4d...",
+    "configHash": "b77c2d27..."
+  },
+  "entries": [
+    {
+      "source": "range",
+      "part": "word/document.xml",
+      "index": 0,
+      "text": "MODEL INDEMNIFICATION AGREEMENT",
+      "groupId": "range-0"
+    },
+    {
+      "source": "pattern",
+      "part": "word/document.xml",
+      "index": 12,
+      "text": "Comment: This section addresses..."
+    },
+    {
+      "source": "footnote",
+      "part": "word/footnotes.xml",
+      "index": 40,
+      "text": "See Delaware General Corporation Law § 145."
+    }
+  ]
+}
+```
+
+Each entry records:
+
+| Field | Description |
+|-------|-------------|
+| `source` | How the content was removed: `footnote`, `pattern`, or `range` |
+| `part` | OOXML part the content came from |
+| `index` | Global extraction order (preserves document position) |
+| `text` | The removed text content |
+| `groupId` | Shared identifier for entries from the same range match (range entries only) |
+
+The `extractedFrom` object contains SHA-256 hashes of both the source DOCX and `clean.json`. If either changes, re-run extraction to refresh the guidance.
+
+<Note>
+  Guidance JSON is a local-only artifact. It is not committed or shipped. Re-running `recipe clean --extract-guidance` after a publisher update produces fresh guidance with no manual effort.
+</Note>
+
+---
+
+### recipe patch
+
+Runs only the patch stage. Applies the recipe's `replacements.json` to convert bracketed placeholders in the cleaned document to `{tag}` tokens ready for the fill engine.
+
+```bash
+open-agreements recipe patch <input> -o <output> --recipe <id>
+```
+
+<ParamField path="input" type="string" required>
+  Path to the cleaned DOCX to patch.
+</ParamField>
+
+<ParamField query="-o, --output <path>" type="string" required>
+  Output path for the patched DOCX.
+</ParamField>
+
+<ParamField query="--recipe <id>" type="string" required>
+  The recipe ID whose `replacements.json` to apply.
+</ParamField>
+
+**Example:**
+
+```bash
+open-agreements recipe patch cleaned.docx \
+  -o patched.docx \
+  --recipe nvca-stock-purchase-agreement
+```
+
+---
+
+## Full pipeline walkthrough
+
+<Steps>
+  <Step title="Run the full pipeline">
+    For most use cases, `recipe run` handles the entire process:
+
+    ```bash
+    open-agreements recipe run nvca-stock-purchase-agreement \
+      -d deal.json \
+      -o spa.docx
+    ```
+  </Step>
+
+  <Step title="Debug with intermediate files">
+    Add `--keep-intermediate` to retain each stage's output:
+
+    ```bash
+    open-agreements recipe run nvca-stock-purchase-agreement \
+      -d deal.json \
+      -o spa.docx \
+      --keep-intermediate
+    ```
+
+    This writes `nvca-stock-purchase-agreement-cleaned.docx` and `nvca-stock-purchase-agreement-patched.docx` alongside the final output.
+  </Step>
+
+  <Step title="Run stages individually (advanced)">
+    When developing a new recipe, run each stage separately to inspect the intermediate output:
+
+    ```bash
+    # Stage 1: clean
+    open-agreements recipe clean source.docx \
+      -o cleaned.docx \
+      --recipe my-recipe \
+      --extract-guidance guidance.json
+
+    # Stage 2: patch
+    open-agreements recipe patch cleaned.docx \
+      -o patched.docx \
+      --recipe my-recipe
+
+    # Stage 3: fill (via the fill command)
+    open-agreements fill my-recipe \
+      -d values.json \
+      -o output.docx
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  Recipe source documents are downloaded from third-party URLs at runtime. Verify the source URL in the recipe's metadata before running in environments with strict network controls.
+</Warning>

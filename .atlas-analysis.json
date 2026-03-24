@@ -1,0 +1,132 @@
+{
+  "projectType": "cli-tool",
+  "projectName": "OpenAgreements",
+  "projectDescription": "A CLI and library for filling standard legal agreement templates (NDAs, SAFEs, NVCA financing docs) and producing signable DOCX files, with support for AI agent skills and MCP server integrations.",
+  "theme": "linden",
+  "primaryColor": "#ababab",
+  "lightColor": "#3b3b3b",
+  "darkColor": "#dfdfdf",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "trust-modes"
+            ]
+          },
+          {
+            "group": "CLI Reference",
+            "pages": [
+              "cli/fill",
+              "cli/list",
+              "cli/validate",
+              "cli/scan",
+              "cli/recipe"
+            ]
+          },
+          {
+            "group": "Templates",
+            "pages": [
+              "templates/overview",
+              "templates/internal",
+              "templates/external",
+              "templates/recipes"
+            ]
+          },
+          {
+            "group": "AI Agent Integrations",
+            "pages": [
+              "integrations/claude-code",
+              "integrations/cursor",
+              "integrations/gemini-cli",
+              "integrations/mcp"
+            ]
+          },
+          {
+            "group": "Compliance Skills",
+            "pages": [
+              "compliance/overview",
+              "compliance/iso-27001-evidence",
+              "compliance/iso-27001-audit",
+              "compliance/soc2-readiness"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/adding-templates",
+              "guides/adding-recipes",
+              "guides/contracts-workspace",
+              "guides/employment-templates",
+              "guides/contributing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Library API",
+            "pages": [
+              "api/overview",
+              "api/fill-template",
+              "api/metadata",
+              "api/validation",
+              "api/recipe-engine",
+              "api/checklist"
+            ]
+          },
+          {
+            "group": "MCP Tools",
+            "pages": [
+              "api/mcp-tools"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Fill 28+ standard legal templates (NDAs, SAFEs, cloud terms, employment docs) and produce signed-ready DOCX files",
+    "AI agent skill integration for Claude Code, Cursor, and Gemini CLI — no pre-installation required",
+    "Hosted remote MCP connector and fully local package execution modes with clear trust boundaries",
+    "Recipe system for non-redistributable documents (NVCA financing docs) — downloads source at runtime, ships only transformation instructions",
+    "Guidance extraction from expert commentary (footnotes, [Comment:] blocks) in source documents",
+    "Compliance and audit skills for ISO 27001 and SOC 2 (evidence collection, internal audit, readiness assessment)",
+    "Contracts Workspace CLI for filesystem-based contract repository management",
+    "OpenSpec traceability gate and Allure-based test evidence for production quality assurance"
+  ],
+  "publicApiSurface": [
+    "fillTemplate(options: FillOptions): Promise<FillResult>",
+    "runExternalFill(options: ExternalFillOptions): Promise<ExternalFillResult>",
+    "runRecipe(options: RecipeRunOptions): Promise<RecipeRunResult>",
+    "cleanDocument(...)",
+    "patchDocument(...)",
+    "verifyOutput(...)",
+    "ensureSourceDocx(...)",
+    "loadMetadata(templateDir: string): Promise<TemplateMetadata>",
+    "validateTemplate(templateDir: string): Promise<TemplateValidationResult>",
+    "validateLicense(...): LicenseValidationResult",
+    "validateOutput(...): OutputValidationResult",
+    "validateRecipe(...): RecipeValidationResult",
+    "listTemplateItems(...): TemplateListItem[]",
+    "listTemplateEntries(...): ContentEntry[]",
+    "findTemplateDir(name: string): string",
+    "applyChecklistPatch(...)",
+    "buildChecklistTemplateContext(...)",
+    "importChecklistFromDocx(...)",
+    "ClaudeCodeAdapter (ToolCommandAdapter)",
+    "CLI: open-agreements fill <template>",
+    "CLI: open-agreements list [--json]",
+    "CLI: open-agreements validate [template]",
+    "CLI: open-agreements scan <docx>",
+    "CLI: open-agreements recipe clean|patch|run",
+    "CLI: open-agreements-workspace init|catalog|status"
+  ]
+}

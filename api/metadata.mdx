@@ -1,0 +1,321 @@
+---
+title: "Metadata"
+description: "Load and validate metadata YAML files for templates, recipes, and external documents."
+---
+
+Every template, recipe, and external document in the open-agreements content tree has a `metadata.yaml` file that declares the document's fields, license, source URL, and version. The metadata module provides loaders and Zod schemas for parsing and validating these files.
+
+---
+
+## Loading functions
+
+### loadMetadata
+
+```typescript
+function loadMetadata(templateDir: string): TemplateMetadata
+```
+
+Reads and validates `metadata.yaml` from the given directory using `TemplateMetadataSchema`. Throws a Zod validation error if the file is invalid.
+
+<ParamField path="templateDir" type="string" required>
+  Path to a template directory containing `metadata.yaml`.
+</ParamField>
+
+```typescript
+import { loadMetadata } from 'open-agreements';
+
+const meta = loadMetadata('./templates/common-paper-mutual-nda');
+console.log(meta.name);        // 'Common Paper Mutual NDA'
+console.log(meta.license);     // 'CC0-1.0'
+console.log(meta.fields.length); // number of declared fields
+```
+
+---
+
+### validateMetadata
+
+```typescript
+function validateMetadata(templateDir: string): { valid: boolean; errors: string[] }
+```
+
+Safe wrapper around `loadMetadata`. Returns a result object instead of throwing.
+
+<ParamField path="templateDir" type="string" required>
+  Path to a template directory.
+</ParamField>
+
+```typescript
+import { validateMetadata } from 'open-agreements';
+
+const result = validateMetadata('./templates/my-template');
+if (!result.valid) {
+  console.error('Metadata errors:', result.errors);
+}
+```
+
+---
+
+### loadRecipeMetadata
+
+```typescript
+function loadRecipeMetadata(recipeDir: string): RecipeMetadata
+```
+
+Reads and validates `metadata.yaml` from a recipe directory using `RecipeMetadataSchema`. Throws on validation failure.
+
+---
+
+### validateRecipeMetadata
+
+```typescript
+function validateRecipeMetadata(recipeDir: string): { valid: boolean; errors: string[] }
+```
+
+Safe wrapper around `loadRecipeMetadata`.
+
+---
+
+### loadExternalMetadata
+
+```typescript
+function loadExternalMetadata(externalDir: string): ExternalMetadata
+```
+
+Reads and validates `metadata.yaml` from an external template directory using `ExternalMetadataSchema`. The external schema extends the base template schema with a required `source_sha256` field.
+
+---
+
+### validateExternalMetadata
+
+```typescript
+function validateExternalMetadata(externalDir: string): { valid: boolean; errors: string[] }
+```
+
+Safe wrapper around `loadExternalMetadata`.
+
+---
+
+### loadCleanConfig
+
+```typescript
+function loadCleanConfig(recipeDir: string): CleanConfig
+```
+
+Reads and validates `clean.json` from a template or recipe directory. Returns default empty config if the file does not exist.
+
+---
+
+## Schemas
+
+### TemplateMetadataSchema
+
+Zod schema for `metadata.yaml` in the `templates/` directory.
+
+```typescript
+import { TemplateMetadataSchema } from 'open-agreements';
+
+const result = TemplateMetadataSchema.safeParse(rawYaml);
+```
+
+**Type: `TemplateMetadata`**
+
+<ResponseField name="name" type="string" required>
+  Template display name.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Optional human-readable description.
+</ResponseField>
+
+<ResponseField name="source_url" type="string" required>
+  Canonical URL of the upstream document. Must be a valid URL.
+</ResponseField>
+
+<ResponseField name="version" type="string" required>
+  Template version string.
+</ResponseField>
+
+<ResponseField name="license" type="string" required>
+  One of: `CC-BY-4.0`, `CC0-1.0`, `CC-BY-ND-4.0`. See [LicenseEnum](#licenseenum).
+</ResponseField>
+
+<ResponseField name="allow_derivatives" type="boolean" required>
+  When `false`, the committed source DOCX must not be modified.
+</ResponseField>
+
+<ResponseField name="attribution_text" type="string" required>
+  Attribution text. Required to be non-empty for `CC-BY-4.0` and `CC-BY-ND-4.0` licenses.
+</ResponseField>
+
+<ResponseField name="fields" type="FieldDefinition[]" required>
+  Array of field definitions. See [FieldDefinitionSchema](#fielddefinitionschema).
+</ResponseField>
+
+<ResponseField name="priority_fields" type="string[]">
+  Names of fields treated as required during validation. Defaults to `[]`. Each name must reference an existing field in `fields`.
+</ResponseField>
+
+---
+
+### ExternalMetadataSchema
+
+Extends `TemplateMetadataSchema` with one additional field:
+
+<ResponseField name="source_sha256" type="string" required>
+  SHA-256 hex digest of the canonical source DOCX. Used to detect tampering before fill.
+</ResponseField>
+
+---
+
+### RecipeMetadataSchema
+
+Zod schema for `metadata.yaml` in the `recipes/` directory.
+
+**Type: `RecipeMetadata`**
+
+<ResponseField name="name" type="string" required>
+  Recipe display name.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Optional description.
+</ResponseField>
+
+<ResponseField name="source_url" type="string" required>
+  URL to the source document (used by `ensureSourceDocx` for auto-download).
+</ResponseField>
+
+<ResponseField name="source_version" type="string" required>
+  Version string for the source document.
+</ResponseField>
+
+<ResponseField name="license_note" type="string" required>
+  Human-readable license attribution note.
+</ResponseField>
+
+<ResponseField name="optional" type="boolean">
+  Whether the recipe is considered optional. Defaults to `false`.
+</ResponseField>
+
+<ResponseField name="source_sha256" type="string">
+  Optional SHA-256 of the source DOCX for integrity verification. When absent, fill skips the integrity check.
+</ResponseField>
+
+<ResponseField name="fields" type="FieldDefinition[]">
+  Field definitions. Defaults to `[]`.
+</ResponseField>
+
+<ResponseField name="priority_fields" type="string[]">
+  Names of required fields. Defaults to `[]`.
+</ResponseField>
+
+<ResponseField name="market_data_citations" type="object[]">
+  Optional array of market data citation objects with `id`, `label`, and optional `url`.
+</ResponseField>
+
+---
+
+### FieldDefinitionSchema
+
+Zod schema for a single field declared in `metadata.yaml`.
+
+**Type: `FieldDefinition`**
+
+<ResponseField name="name" type="string" required>
+  Field identifier used as the template tag `{name}`.
+</ResponseField>
+
+<ResponseField name="type" type="string" required>
+  One of: `string`, `date`, `number`, `boolean`, `enum`, `array`.
+</ResponseField>
+
+<ResponseField name="description" type="string" required>
+  Human-readable description of the field.
+</ResponseField>
+
+<ResponseField name="default" type="string">
+  Default value as a string. Must be valid for the declared `type` (e.g. `"true"` or `"false"` for `boolean` fields).
+</ResponseField>
+
+<ResponseField name="default_value_rationale" type="string">
+  Explanation of why this default was chosen.
+</ResponseField>
+
+<ResponseField name="options" type="string[]">
+  Required for `type: enum`. List of allowed string values.
+</ResponseField>
+
+<ResponseField name="section" type="string">
+  Optional grouping label for UI display.
+</ResponseField>
+
+---
+
+### CleanConfigSchema
+
+Zod schema for `clean.json`. Controls the clean stage of the fill pipeline.
+
+**Type: `CleanConfig`**
+
+<ResponseField name="removeFootnotes" type="boolean">
+  Remove all non-separator footnotes from the document. Defaults to `false`.
+</ResponseField>
+
+<ResponseField name="removeBeforePattern" type="string">
+  Regex pattern. All paragraphs before the first paragraph matching this pattern are removed (cover-page stripping).
+</ResponseField>
+
+<ResponseField name="removeParagraphPatterns" type="string[]">
+  Array of regex patterns. Paragraphs whose text matches any pattern are removed. Defaults to `[]`.
+</ResponseField>
+
+<ResponseField name="removeRanges" type="object[]">
+  Array of `{ start: string, end: string }` regex pairs. All paragraphs from the first `start` match to the first `end` match (inclusive) are removed. Defaults to `[]`.
+  <Expandable title="range properties">
+    <ResponseField name="start" type="string" required>Regex for the first paragraph of the range.</ResponseField>
+    <ResponseField name="end" type="string" required>Regex for the last paragraph of the range (inclusive).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="clearParts" type="string[]">
+  List of OOXML part filenames (e.g. `"header1.xml"`) whose content is replaced with a minimal empty paragraph. Defaults to `[]`.
+</ResponseField>
+
+---
+
+## LicenseEnum
+
+```typescript
+import { LicenseEnum } from 'open-agreements';
+// type License = 'CC-BY-4.0' | 'CC0-1.0' | 'CC-BY-ND-4.0'
+```
+
+| Value | Full name | Allows derivatives |
+|-------|-----------|--------------------|
+| `CC-BY-4.0` | Creative Commons Attribution 4.0 | Yes, with attribution |
+| `CC0-1.0` | Creative Commons Zero 1.0 (Public Domain) | Yes, no restrictions |
+| `CC-BY-ND-4.0` | Creative Commons Attribution-NoDerivatives 4.0 | No |
+
+<Note>
+`CC-BY-4.0` and `CC-BY-ND-4.0` both require a non-empty `attribution_text` in the metadata. `validateLicense` enforces this constraint.
+</Note>
+
+---
+
+## Full metadata example
+
+```typescript
+import { loadMetadata, TemplateMetadataSchema } from 'open-agreements';
+
+// Load from directory (throws on invalid YAML or schema failure)
+const meta = loadMetadata('./templates/common-paper-mutual-nda');
+
+// Validate a raw YAML object without throwing
+const raw = yaml.load(fs.readFileSync('metadata.yaml', 'utf-8'));
+const parsed = TemplateMetadataSchema.safeParse(raw);
+if (!parsed.success) {
+  parsed.error.issues.forEach(issue => {
+    console.error(`${issue.path.join('.')}: ${issue.message}`);
+  });
+}
+```

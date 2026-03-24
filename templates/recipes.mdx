@@ -1,0 +1,164 @@
+---
+title: "Recipe-driven templates (NVCA)"
+description: "Seven NVCA financing document templates. OpenAgreements ships transformation instructions only and downloads source DOCX files from nvca.org at runtime."
+---
+
+NVCA model financing documents are freely downloadable from [nvca.org/model-legal-documents](https://nvca.org/model-legal-documents/) but are not redistributable. OpenAgreements handles this by shipping only transformation instructions — the recipe — and downloading the source DOCX from nvca.org at runtime.
+
+<Note>
+  Recipe commands require network access to nvca.org. The source document is downloaded once and processed locally. No document content is transmitted externally.
+</Note>
+
+## Why recipes
+
+NVCA documents cannot be bundled in the npm package the way CC BY 4.0 templates can. A recipe is a set of declarative transformation instructions that tells OpenAgreements:
+
+1. Where to download the source DOCX (`source_url` in `metadata.yaml`)
+2. What content to remove before filling (`clean.json` — footnotes, drafting notes, comment blocks)
+3. What bracketed placeholders to replace with `{tag}` fields (`replacements.json`)
+4. Any post-fill bracket cleanup to apply (`normalize.json`)
+
+The filled output is produced entirely on your machine.
+
+## Available recipes
+
+| Recipe | Description |
+|--------|-------------|
+| `nvca-stock-purchase-agreement` | Series preferred stock purchase agreement |
+| `nvca-certificate-of-incorporation` | Certificate of incorporation for Delaware C-corp |
+| `nvca-investors-rights-agreement` | Investor rights including registration and information rights |
+| `nvca-management-rights-letter` | Management rights letter for VCOC compliance |
+| `nvca-rofr-co-sale-agreement` | Right of first refusal and co-sale agreement |
+| `nvca-voting-agreement` | Voting agreement covering board composition |
+| `nvca-indemnification-agreement` | Director and officer indemnification agreement |
+
+## Recipe directory structure
+
+```
+content/recipes/<name>/
+├── metadata.yaml        # Fields, source URL, source hash, license note
+├── replacements.json    # Bracket-to-tag mapping
+├── clean.json           # Content removal rules (optional)
+└── normalize.json       # Post-fill clause fixes (optional)
+```
+
+<Warning>
+  Recipe directories must never contain `.docx` files. The source document is copyrighted and must not be committed. Validation enforces this.
+</Warning>
+
+## Filling a recipe
+
+<Steps>
+  <Step title="Prepare your deal data">
+    Create a JSON file with values for the fields defined in the recipe's `metadata.yaml`. For `nvca-stock-purchase-agreement`, key fields include:
+
+    ```json
+    {
+      "company_name": "Acme Corp, Inc.",
+      "investor_name": "Sequoia Capital",
+      "series_designation": "A",
+      "purchase_price_per_share": "1.00",
+      "par_value_per_share": "0.0001",
+      "judicial_district": "District of Delaware",
+      "balance_sheet_date": "December 31, 2025",
+      "financial_reporting_period": "monthly",
+      "board_size": "5",
+      "director_names": "Jane Smith, John Doe",
+      "dispute_resolution_mode": "courts"
+    }
+    ```
+  </Step>
+  <Step title="Run the fill command">
+    ```bash
+    open-agreements fill --recipe nvca-stock-purchase-agreement -d deal.json -o spa.docx
+    ```
+
+    OpenAgreements will:
+    1. Download the source DOCX from nvca.org (verified against `source_sha256`)
+    2. Run the cleaner to remove footnotes and drafting commentary
+    3. Patch bracketed placeholders with your field values
+    4. Apply any post-fill normalization rules
+    5. Write the output DOCX to `spa.docx`
+  </Step>
+  <Step title="Review the output">
+    Open `spa.docx`. Review all filled fields, optional clause selections, and any remaining bracketed alternatives that require a drafting decision.
+  </Step>
+</Steps>
+
+## Guidance extraction
+
+NVCA source documents contain expert commentary written by securities lawyers: footnotes, `[Comment: ...]` blocks, and drafting notes explaining why fields exist and how choices affect the deal. The cleaner removes this content to produce a fillable document, but the knowledge is valuable when filling.
+
+The `--extract-guidance` flag captures all removed content as structured JSON before deleting it:
+
+```bash
+open-agreements recipe clean source.docx \
+  -o cleaned.docx \
+  --recipe nvca-indemnification-agreement \
+  --extract-guidance guidance.json
+```
+
+### Guidance JSON format
+
+```json
+{
+  "extractedFrom": {
+    "sourceHash": "f9b61b4d...",
+    "configHash": "b77c2d27..."
+  },
+  "entries": [
+    {
+      "source": "range",
+      "part": "word/document.xml",
+      "index": 0,
+      "text": "MODEL INDEMNIFICATION AGREEMENT",
+      "groupId": "range-0"
+    },
+    {
+      "source": "pattern",
+      "part": "word/document.xml",
+      "index": 12,
+      "text": "Comment: This section addresses..."
+    },
+    {
+      "source": "footnote",
+      "part": "word/footnotes.xml",
+      "index": 40,
+      "text": "See Delaware General Corporation Law § 145."
+    }
+  ]
+}
+```
+
+### Guidance entry fields
+
+| Field | Description |
+|-------|-------------|
+| `source` | How the content was removed: `footnote`, `pattern`, or `range` |
+| `part` | OOXML part the content came from (e.g. `word/document.xml`) |
+| `index` | Global extraction order, preserving document position |
+| `text` | The removed text content |
+| `groupId` | Shared identifier for entries from the same range match (range entries only) |
+
+<Warning>
+  Guidance files contain verbatim NVCA source text and must NOT be committed to your repository or shipped in any package. They are local-only, authoring-time artifacts generated on your machine. Re-run `--extract-guidance` after any NVCA source update to refresh.
+</Warning>
+
+## Individual pipeline stages
+
+For debugging or authoring new recipes, you can run each stage independently:
+
+```bash
+# Clean the source document (remove footnotes and commentary)
+open-agreements recipe clean source.docx -o cleaned.docx --recipe nvca-stock-purchase-agreement
+
+# Patch placeholders into the cleaned document
+open-agreements recipe patch cleaned.docx -o patched.docx --recipe nvca-stock-purchase-agreement
+
+# Full pipeline with intermediate files preserved
+open-agreements recipe run nvca-stock-purchase-agreement -d deal.json -o output.docx --keep-intermediate
+```
+
+## Source drift detection
+
+Each recipe's `metadata.yaml` contains a `source_sha256` hash of the expected NVCA source file. If nvca.org updates the document, the hash check fails and OpenAgreements reports a drift warning. Run `npm run check:source-drift` to verify all recipe source hashes against live URLs.

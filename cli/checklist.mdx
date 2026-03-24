@@ -1,0 +1,365 @@
+---
+title: checklist
+description: Manage closing checklists for M&A and financing transactions — create, view, update, render to DOCX, and inspect patch history.
+---
+
+The `checklist` command group manages closing checklists for deal transactions. Checklists track documents, action items, issues, and responsible parties across the closing process. State is stored locally and can be rendered to a formatted DOCX using the `closing-checklist` template.
+
+## Subcommands
+
+### checklist create
+
+Initialize a new closing checklist for a deal.
+
+```bash
+open-agreements checklist create <deal-name> [options]
+```
+
+<ParamField path="deal-name" type="string" required>
+  Deal name for the checklist. Used as a human-readable identifier when running other subcommands.
+</ParamField>
+
+<ParamField query="-d, --data <json-file>" type="string">
+  JSON file with initial checklist data. Must conform to `ClosingChecklistSchema`. Useful for brownfield imports where the initial state is pre-populated.
+</ParamField>
+
+<ParamField query="--values <json-file>" type="string">
+  Alias for `--data`.
+</ParamField>
+
+**Example:**
+
+```bash
+# Create an empty checklist
+open-agreements checklist create "Series A Financing"
+
+# Create with initial data
+open-agreements checklist create "Series A Financing" -d initial-state.json
+```
+
+**Output:**
+
+```
+Created checklist "Series A Financing"
+UUID: 3f8a1c2d-...
+```
+
+---
+
+### checklist list
+
+List all checklists tracked in the local state directory.
+
+```bash
+open-agreements checklist list
+```
+
+**Output:**
+
+```
+Checklists:
+
+  Series A Financing
+    UUID: 3f8a1c2d-...
+    Revision: 5  Updated: 2026-01-15
+
+  Acme Acquisition
+    UUID: 9b2e4f1a-...
+    Revision: 2  Updated: 2026-01-10
+```
+
+---
+
+### checklist show
+
+Display the current state of a checklist.
+
+```bash
+open-agreements checklist show <name-or-id> [options]
+```
+
+<ParamField path="name-or-id" type="string" required>
+  Deal name or UUID of the checklist to show.
+</ParamField>
+
+<ParamField query="--json" type="boolean">
+  Print the full JSON state instead of the human-readable summary.
+</ParamField>
+
+**Examples:**
+
+```bash
+# Human-readable summary
+open-agreements checklist show "Series A Financing"
+
+# Full JSON state
+open-agreements checklist show "Series A Financing" --json
+```
+
+**Output (summary):**
+
+```
+Series A Financing
+UUID: 3f8a1c2d-...  Revision: 5  Updated: 2026-01-15
+
+Documents: 12  Entries: 8  Actions: 3  Issues: 1
+
+  [Done] Stock Purchase Agreement  (Acme Corp)
+  [Pending] Certificate of Incorporation
+  [In Progress] Investors' Rights Agreement  (Beta Ventures)
+```
+
+---
+
+### checklist update
+
+Validate and apply a patch envelope to a checklist in a single command.
+
+```bash
+open-agreements checklist update <name-or-id> -d <patch-file>
+```
+
+<ParamField path="name-or-id" type="string" required>
+  Deal name or UUID of the checklist to update.
+</ParamField>
+
+<ParamField query="-d, --data <json-file>" type="string" required>
+  Path to the patch envelope JSON file conforming to `ChecklistPatchEnvelopeSchema`.
+</ParamField>
+
+This command performs validation and apply atomically:
+
+1. Validates the patch against the current checklist state
+2. If valid, applies the patch and increments the revision
+3. Appends the operation to the patch history
+4. Saves the new state
+
+**Example:**
+
+```bash
+open-agreements checklist update "Series A Financing" -d patch.json
+```
+
+**Output:**
+
+```
+Applied patch "patch-001" to "Series A Financing"
+Revision: 4 → 5
+```
+
+**Sample patch envelope (`patch.json`):**
+
+```json
+{
+  "patch_id": "patch-001",
+  "operations": [
+    {
+      "op": "set_entry_status",
+      "entry_id": "entry-stock-purchase-agreement",
+      "status": "done",
+      "citation": {
+        "document_id": "spa-v2",
+        "page": 1
+      }
+    }
+  ]
+}
+```
+
+---
+
+### checklist render
+
+Render the current checklist state to a formatted DOCX file.
+
+```bash
+open-agreements checklist render <name-or-id> [options]
+```
+
+<ParamField path="name-or-id" type="string" required>
+  Deal name or UUID of the checklist to render.
+</ParamField>
+
+<ParamField query="-o, --output <path>" type="string">
+  Output file path. Defaults to `closing-checklist.docx` in the current directory.
+</ParamField>
+
+The render command uses the `closing-checklist` template from the package's `content/templates/` directory to produce a professionally formatted DOCX with tables for documents, entries, action items, and issues.
+
+**Example:**
+
+```bash
+open-agreements checklist render "Series A Financing" -o series-a-checklist.docx
+```
+
+**Output:**
+
+```
+Rendered checklist for "Series A Financing"
+Output: /path/to/series-a-checklist.docx
+```
+
+---
+
+### checklist history
+
+Show the update history (applied patches) for a checklist.
+
+```bash
+open-agreements checklist history <name-or-id>
+```
+
+<ParamField path="name-or-id" type="string" required>
+  Deal name or UUID of the checklist.
+</ParamField>
+
+**Output:**
+
+```
+Update history:
+
+  2026-01-15T14:30:00Z  patch-003
+    Revision: 4 → 5  Operations: 2
+
+  2026-01-14T09:15:00Z  patch-002
+    Revision: 3 → 4  Operations: 1
+```
+
+---
+
+### checklist patch-validate
+
+Validate a patch envelope against a checklist state file without applying it (dry run). No state is modified.
+
+```bash
+open-agreements checklist patch-validate --state <json-file> --patch <json-file> [options]
+```
+
+<ParamField query="--state <json-file>" type="string" required>
+  Checklist state JSON file with shape `{ checklist_id, revision, checklist }`.
+</ParamField>
+
+<ParamField query="--patch <json-file>" type="string" required>
+  Patch envelope JSON file conforming to `ChecklistPatchEnvelopeSchema`.
+</ParamField>
+
+<ParamField query="-o, --output <json-file>" type="string">
+  Write the validation result JSON to this path instead of stdout.
+</ParamField>
+
+<ParamField query="--validation-store <json-file>" type="string">
+  Persist validation artifacts to this JSON file for use by `patch-apply`.
+</ParamField>
+
+**Example:**
+
+```bash
+open-agreements checklist patch-validate \
+  --state state.json \
+  --patch patch.json \
+  --output validation-result.json \
+  --validation-store validation-store.json
+```
+
+Exits with code `0` if validation passes, `1` if it fails.
+
+---
+
+### checklist patch-apply
+
+Apply a previously validated patch to a checklist state file. Requires a validation artifact produced by `patch-validate`.
+
+```bash
+open-agreements checklist patch-apply --state <json-file> --request <json-file> [options]
+```
+
+<ParamField query="--state <json-file>" type="string" required>
+  Checklist state JSON file (mutated in place on success).
+</ParamField>
+
+<ParamField query="--request <json-file>" type="string" required>
+  Patch apply request JSON with shape `{ validation_id, patch }`.
+</ParamField>
+
+<ParamField query="-o, --output <json-file>" type="string">
+  Write the apply result JSON to this path instead of stdout.
+</ParamField>
+
+<ParamField query="--validation-store <json-file>" type="string">
+  JSON store file containing validation artifacts produced by `patch-validate`.
+</ParamField>
+
+<ParamField query="--applied-store <json-file>" type="string">
+  JSON store for tracking applied patches (used for idempotency detection).
+</ParamField>
+
+<ParamField query="--proposed-store <json-file>" type="string">
+  JSON store for proposed (not yet applied) patches.
+</ParamField>
+
+**Example:**
+
+```bash
+open-agreements checklist patch-apply \
+  --state state.json \
+  --request apply-request.json \
+  --validation-store validation-store.json \
+  --applied-store applied-store.json
+```
+
+<Note>
+  For most workflows, use `checklist update` instead — it performs both validation and apply in a single command. The `patch-validate` / `patch-apply` split is designed for MCP server workflows where validation and apply happen in separate tool calls with shared state artifacts.
+</Note>
+
+---
+
+## Full workflow example
+
+<Steps>
+  <Step title="Create a checklist">
+    ```bash
+    open-agreements checklist create "Series A Financing"
+    ```
+  </Step>
+
+  <Step title="View the current state">
+    ```bash
+    open-agreements checklist show "Series A Financing"
+    ```
+  </Step>
+
+  <Step title="Apply a patch to update status">
+    Create `patch.json`:
+
+    ```json
+    {
+      "patch_id": "close-spa-2026-01-15",
+      "operations": [
+        {
+          "op": "set_entry_status",
+          "entry_id": "entry-stock-purchase-agreement",
+          "status": "done"
+        }
+      ]
+    }
+    ```
+
+    Apply it:
+
+    ```bash
+    open-agreements checklist update "Series A Financing" -d patch.json
+    ```
+  </Step>
+
+  <Step title="Render to DOCX">
+    ```bash
+    open-agreements checklist render "Series A Financing" -o series-a.docx
+    ```
+  </Step>
+
+  <Step title="Review the patch history">
+    ```bash
+    open-agreements checklist history "Series A Financing"
+    ```
+  </Step>
+</Steps>

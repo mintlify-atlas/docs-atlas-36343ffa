@@ -1,0 +1,153 @@
+---
+title: "Employment templates"
+description: "A guide to filling OpenAgreements employment templates, including the offer letter, IP assignment, and confidentiality acknowledgement."
+keywords: ["employment", "offer letter", "IP assignment", "confidentiality", "onboarding", "memo"]
+---
+
+OpenAgreements ships three first-party employment templates, all licensed CC BY 4.0. They are designed to be used together as a standard onboarding packet for full-time or part-time hires.
+
+<CardGroup cols={3}>
+  <Card title="Offer letter" icon="file-signature">
+    `openagreements-employment-offer-letter`
+
+    Startup-focused offer letter covering compensation, equity summary, and at-will framing.
+  </Card>
+  <Card title="IP & inventions assignment" icon="lightbulb">
+    `openagreements-employee-ip-inventions-assignment`
+
+    Proprietary information and inventions assignment with prior-inventions and personal-project carveout language.
+  </Card>
+  <Card title="Confidentiality acknowledgement" icon="lock">
+    `openagreements-employment-confidentiality-acknowledgement`
+
+    Confidentiality and acceptable-use acknowledgement companion for onboarding packets.
+  </Card>
+</CardGroup>
+
+## Filling an employment template
+
+All three templates use the standard `fill` command. The example below fills the offer letter from a JSON data file:
+
+```bash
+open-agreements fill openagreements-employment-offer-letter \
+  -d employee.json \
+  -o offer.docx
+```
+
+You can also use `--set` flags inline:
+
+```bash
+open-agreements fill openagreements-employment-offer-letter \
+  --set employer_name="Acme Corp" \
+  --set employee_name="Jane Smith" \
+  --set position_title="Software Engineer" \
+  --set start_date="2026-04-01" \
+  -o offer.docx
+```
+
+### Example employee.json
+
+```json
+{
+  "employer_name": "Acme Corp",
+  "employee_name": "Jane Smith",
+  "position_title": "Software Engineer",
+  "employment_type": "full-time",
+  "start_date": "April 1, 2026",
+  "reporting_manager": "VP of Engineering",
+  "base_salary": "$180,000 per year",
+  "bonus_terms": "Eligible for annual discretionary bonus up to 15% of base salary",
+  "equity_terms": "Option grant of 25,000 shares, 4-year vest with 1-year cliff, subject to Board approval",
+  "work_location": "Remote (US)",
+  "governing_law": "California",
+  "offer_expiration_date": "March 28, 2026"
+}
+```
+
+## Template fields
+
+<Tabs>
+  <Tab title="Offer letter">
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | `employer_name` | string | Legal name of the employer |
+    | `employee_name` | string | Full legal name of the employee |
+    | `position_title` | string | Offered role title |
+    | `employment_type` | enum | `full-time` or `part-time` |
+    | `start_date` | date | Employment start date |
+    | `reporting_manager` | string | Manager or role this position reports to |
+    | `base_salary` | string | Base salary or hourly amount |
+    | `bonus_terms` | string | Bonus eligibility summary |
+    | `equity_terms` | string | Equity grant summary, if any |
+    | `work_location` | string | Primary work location and/or remote status |
+    | `governing_law` | string | Governing law state (default: California) |
+    | `offer_expiration_date` | date | Date by which the offer must be accepted |
+  </Tab>
+  <Tab title="IP & inventions assignment">
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | `company_name` | string | Legal name of employer |
+    | `employee_name` | string | Full legal name of employee |
+    | `effective_date` | date | Effective date of this agreement |
+    | `prior_inventions_disclosure` | string | List of prior inventions excluded from assignment, or `None listed` |
+    | `excluded_inventions_statement` | string | Carveout statement for independently developed inventions |
+    | `confidential_information_definition` | string | Definition summary for confidential information obligations |
+    | `return_of_materials_timing` | string | Timing for return or deletion of company materials |
+    | `post_termination_assistance` | string | Cooperation obligations after termination |
+    | `governing_law` | string | Governing law state (default: California) |
+    | `venue` | string | Venue for disputes |
+  </Tab>
+  <Tab title="Confidentiality acknowledgement">
+    | Field | Type | Description |
+    |-------|------|-------------|
+    | `company_name` | string | Legal name of the company |
+    | `employee_name` | string | Full legal name of employee |
+    | `policy_effective_date` | date | Effective date for this acknowledgement |
+    | `approved_tools_scope` | string | Approved tools/systems scope for company data |
+    | `data_access_scope` | string | Permitted access scope and business purpose |
+    | `security_reporting_contact` | string | Contact for reporting incidents or accidental disclosure |
+    | `post_employment_obligations` | string | Obligations after employment ends |
+    | `acknowledgement_date` | date | Date of employee acknowledgement |
+    | `signatory_name` | string | Printed name used in signature block |
+  </Tab>
+</Tabs>
+
+## Jurisdiction-aware memo generation
+
+The employment templates support a `--memo` flag that produces jurisdiction-aware supplemental notes alongside the main document. Memos surface jurisdiction-specific considerations — for example, differences in at-will employment rules, non-compete enforceability, or wage notice requirements — that a reviewing attorney or HR team should be aware of.
+
+<CodeGroup>
+```bash JSON output
+open-agreements fill openagreements-employment-offer-letter \
+  -d employee.json \
+  -o offer.docx \
+  --memo memo.json
+```
+
+```bash Markdown output
+open-agreements fill openagreements-employment-offer-letter \
+  -d employee.json \
+  -o offer.docx \
+  --memo-md memo.md
+```
+</CodeGroup>
+
+The memo output includes the governing law state derived from the `governing_law` field, so make sure that field is set correctly for the hire's jurisdiction.
+
+<Note>
+  Employment documents involve jurisdiction-specific requirements that vary by state. The memo is a drafting aid, not legal advice. Review the output with qualified employment counsel before use.
+</Note>
+
+## Source policy
+
+All three templates are first-party OpenAgreements content, licensed CC BY 4.0. Their drafting structure was informed by publicly available permissive references:
+
+| Reference | License | Role |
+|---|---|---|
+| OpenAgreements authored templates | CC BY 4.0 | Primary — in-repo, versioned |
+| Balanced Employee IP Agreement | CC0 1.0 | Baseline for IP assignment structure |
+| Papertrail legal-docs employment forms | CC0 1.0 | Reference patterns for offer letter and confidentiality forms |
+| DocuSign template library | MIT | Structural reference (pointer-only in v1) |
+| Cooley GO forms | Proprietary | Excluded — `restricted-no-automation` |
+
+Full trust and licensing classifications are in `docs/employment-source-policy.md`.

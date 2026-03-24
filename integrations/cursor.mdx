@@ -1,0 +1,154 @@
+---
+title: Cursor
+description: Use OpenAgreements in Cursor via the plugin manifest, MCP servers, and agent skill.
+---
+
+OpenAgreements ships a Cursor plugin manifest with MCP wiring and a skill file for guided template filling.
+
+## What's included
+
+<CardGroup cols={2}>
+  <Card title="Plugin manifest" icon="file-code">
+    `.cursor-plugin/plugin.json` — Cursor Marketplace metadata, MCP server references, and skill file glob.
+  </Card>
+  <Card title="MCP config" icon="server">
+    `mcp.json` — three MCP servers wired up: hosted connector, workspace MCP, and template drafting MCP.
+  </Card>
+  <Card title="Skill file" icon="book">
+    `skills/open-agreements/SKILL.md` — agent skill with template discovery, field interview workflow, and security model.
+  </Card>
+  <Card title="Marketplace" icon="store">
+    Submit to the Cursor Marketplace at `cursor.com/marketplace/publish`.
+  </Card>
+</CardGroup>
+
+## Plugin manifest
+
+The plugin manifest is at `.cursor-plugin/plugin.json`:
+
+```json
+{
+  "name": "open-agreements",
+  "displayName": "OpenAgreements",
+  "description": "Open-source legal template automation for DOCX with MCP tooling.",
+  "version": "0.5.0",
+  "author": {
+    "name": "Open Agreements",
+    "email": "steven@usejunior.com"
+  },
+  "publisher": "Open Agreements",
+  "homepage": "https://github.com/open-agreements/open-agreements#readme",
+  "repository": "https://github.com/open-agreements/open-agreements",
+  "license": "MIT",
+  "logo": "site/assets/openagreements_logo.jpg",
+  "keywords": [
+    "cursor",
+    "mcp",
+    "legal",
+    "docx",
+    "contracts",
+    "nda"
+  ],
+  "category": "Developer Tools",
+  "tags": [
+    "mcp",
+    "legal-tech",
+    "document-generation",
+    "contract-automation"
+  ],
+  "skills": "skills/**/SKILL.md",
+  "mcpServers": "mcp.json"
+}
+```
+
+## MCP server configuration
+
+The `mcp.json` at the repository root wires up three MCP servers:
+
+```json
+{
+  "mcpServers": {
+    "open-agreements": {
+      "url": "https://openagreements.ai/api/mcp"
+    },
+    "contracts-workspace-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/contracts-workspace-mcp"
+      ]
+    },
+    "contract-templates-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/contract-templates-mcp"
+      ]
+    },
+    "checklist-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@open-agreements/checklist-mcp"
+      ]
+    }
+  }
+}
+```
+
+### The three MCP servers
+
+| Server | Type | What it does |
+|--------|------|--------------|
+| `open-agreements` | Hosted remote | Template filling via `https://openagreements.ai/api/mcp` — fastest setup, no local install |
+| `contracts-workspace-mcp` | Local stdio | Workspace and catalog operations: `workspace_init`, `catalog_validate`, `catalog_fetch`, `status_generate`, `status_lint` |
+| `contract-templates-mcp` | Local stdio | Template discovery and fill workflows: `list_templates`, `get_template`, `fill_template` |
+
+<Note>
+  The hosted `open-agreements` server and the local `contract-templates-mcp` server provide overlapping template-filling capability. The hosted server requires no local install; the local server keeps all processing on your machine. Remove whichever doesn't fit your trust requirements.
+</Note>
+
+## Setup
+
+<Steps>
+  <Step title="Clone the repository or add mcp.json to your project">
+    Copy `mcp.json` from the repository root into your project, or clone the full repository to get the plugin manifest, skill file, and MCP config together.
+  </Step>
+
+  <Step title="Open the project in Cursor">
+    Cursor reads `mcp.json` automatically and starts the configured MCP servers.
+  </Step>
+
+  <Step title="Verify MCP servers are running">
+    Open the Cursor MCP panel. You should see `open-agreements`, `contracts-workspace-mcp`, and `contract-templates-mcp` listed as active.
+  </Step>
+
+  <Step title="Ask Cursor to draft an agreement">
+    ```
+    Draft a mutual NDA between Acme Corp and Beta Inc
+    ```
+
+    Cursor uses the `list_templates` tool to discover templates, interviews you for field values, then calls `fill_template` to render a local DOCX.
+  </Step>
+</Steps>
+
+## Publishing to Cursor Marketplace
+
+To submit this plugin to the Cursor Marketplace:
+
+1. Fork and prepare the repository.
+2. Submit at [cursor.com/marketplace/publish](https://cursor.com/marketplace/publish).
+
+The `displayName`, `description`, `keywords`, and `tags` fields in `.cursor-plugin/plugin.json` are used for Marketplace listing metadata.
+
+## Trust boundary
+
+The `mcp.json` includes both a hosted remote server and two local stdio servers. Which server handles template filling depends on how Cursor routes tool calls:
+
+- **Hosted** (`open-agreements`): content is sent to `openagreements.ai` for processing.
+- **Local** (`contract-templates-mcp`): all processing happens on your machine.
+
+See [Trust modes](/trust-modes) for a full data-flow comparison.

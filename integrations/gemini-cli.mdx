@@ -1,0 +1,130 @@
+---
+title: Gemini CLI
+description: Use OpenAgreements in Gemini CLI via the local extension, which wires up two stdio MCP servers for workspace and template operations.
+---
+
+OpenAgreements ships a Gemini CLI extension that wires up two local stdio MCP servers — no hosted connector required.
+
+## Extension manifest
+
+The extension manifest is at `gemini-extension.json`:
+
+```json
+{
+  "name": "open-agreements",
+  "version": "0.5.0",
+  "description": "Local MCP extension for OpenAgreements workspace organization and contract template drafting.",
+  "contextFileName": "GEMINI.md",
+  "entrypoint": "GEMINI.md",
+  "mcpServers": {
+    "contracts-workspace-mcp": {
+      "command": "npx",
+      "args": ["-y", "@open-agreements/contracts-workspace-mcp"]
+    },
+    "contract-templates-mcp": {
+      "command": "npx",
+      "args": ["-y", "@open-agreements/contract-templates-mcp"]
+    },
+    "checklist-mcp": {
+      "command": "npx",
+      "args": ["-y", "@open-agreements/checklist-mcp"]
+    }
+  }
+}
+```
+
+## MCP servers
+
+The extension starts three local stdio MCP servers:
+
+| Server | Package | Operations |
+|--------|---------|------------|
+| `contracts-workspace-mcp` | `@open-agreements/contracts-workspace-mcp` | `workspace_init`, `catalog_validate`, `catalog_fetch`, `status_generate`, `status_lint` |
+| `contract-templates-mcp` | `@open-agreements/contract-templates-mcp` | `list_templates`, `get_template`, `fill_template` |
+| `checklist-mcp` | `@open-agreements/checklist-mcp` | Closing checklist operations |
+
+All three servers run locally via stdio. No hosted endpoint is involved.
+
+## Context file
+
+The extension loads `GEMINI.md` as its context file. It tells Gemini about the available MCP servers and the recommended workflow:
+
+1. Use `workspace_init` to plan folder structure and collaboration files.
+2. Use `list_templates` / `get_template` to pick and inspect a contract template.
+3. Use `fill_template` to render a local DOCX output.
+4. Use workspace status tools (`status_generate`, `status_lint`) to track draft and executed lifecycle state.
+
+## Setup
+
+<Steps>
+  <Step title="Install the Gemini CLI extension">
+    ```bash
+    gemini extensions install https://github.com/open-agreements/open-agreements
+    ```
+
+    This copies the extension into `~/.gemini/extensions/open-agreements` and registers the MCP servers.
+  </Step>
+
+  <Step title="Verify MCP servers start">
+    Run a quick smoke test to confirm both servers respond:
+
+    ```bash
+    npm run build:workspace-mcp
+    node packages/contracts-workspace-mcp/bin/open-agreements-workspace-mcp.js
+    ```
+
+    ```bash
+    npm run build:contract-templates-mcp
+    node packages/contract-templates-mcp/bin/open-agreements-contract-templates-mcp.js
+    ```
+
+    If both processes start without error, the extension is ready.
+  </Step>
+
+  <Step title="Ask Gemini to draft an agreement">
+    ```
+    Draft a mutual NDA between Acme Corp and Beta Inc
+    ```
+
+    Gemini uses `list_templates` to discover available templates, interviews you for field values, then calls `fill_template` to render a local DOCX.
+  </Step>
+
+  <Step title="Track the document lifecycle">
+    After filling, use workspace tools to organize and track the contract:
+
+    ```
+    Set up a contracts workspace and add this NDA to the catalog
+    ```
+  </Step>
+</Steps>
+
+## Build commands
+
+To build the MCP server binaries locally (required if running from source rather than `npx`):
+
+<CodeGroup>
+
+```bash Workspace MCP
+npm run build:workspace-mcp
+```
+
+```bash Contract templates MCP
+npm run build:contract-templates-mcp
+```
+
+</CodeGroup>
+
+The built binaries are at:
+
+- `packages/contracts-workspace-mcp/bin/open-agreements-workspace-mcp.js`
+- `packages/contract-templates-mcp/bin/open-agreements-contract-templates-mcp.js`
+
+## Trust boundary
+
+All three MCP servers run locally via stdio and operate on local filesystem paths. No document content is transmitted to any hosted endpoint during extension operation.
+
+<Note>
+  NVCA recipe templates fetch their source DOCX from `nvca.org` at runtime. This is a standard network download you initiate — transformation and filling still happen locally.
+</Note>
+
+See [Trust modes](/trust-modes) for a full data-flow comparison.

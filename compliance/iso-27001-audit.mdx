@@ -1,0 +1,184 @@
+---
+title: "ISO 27001 internal audit"
+description: "Run a structured internal audit against ISO 27001:2022. Walk through controls by domain, identify gaps, collect evidence, and generate findings with corrective action recommendations."
+---
+
+Run a structured internal audit against ISO 27001:2022. This skill walks through scoping, control assessment, evidence collection, and findings generation — following the same workflow a certified auditor uses.
+
+## Install
+
+```bash
+npx skills add open-agreements/open-agreements --skill iso-27001-internal-audit
+```
+
+## Security model
+
+- **No scripts executed** — this skill is markdown-only procedural guidance
+- **No secrets required** — works with public reference data
+- **Evidence stays local** — all evidence collection commands output to your local filesystem
+- **IP-clean** — all control descriptions are original writing referencing NIST SP 800-53 (public domain); ISO 27001:2022 controls are referenced by section ID only
+
+## When to use this skill
+
+Activate this skill when:
+
+- **Preparing for a surveillance or certification audit** — run 4–6 weeks before the external audit
+- **Performing a quarterly internal audit** — ISO 27001 requires at least annual internal audits; quarterly is best practice
+- **Post-incident review** — assessing whether controls failed and what corrective actions are needed
+- **New framework adoption** — mapping existing controls to ISO 27001 requirements
+- **Onboarding a new compliance tool** — validating that automated checks cover the right controls
+
+<Note>
+  For evidence gathering, use the [ISO 27001 evidence collection](/compliance/iso-27001-evidence) skill. For SOC 2-only audits, use the [SOC 2 readiness](/compliance/soc2-readiness) skill.
+</Note>
+
+## ISO 27001:2022 structure
+
+ISO 27001:2022 has 93 Annex A controls across 4 themes, plus ISMS clauses 4–10 (30 sub-clauses).
+
+| Theme | Controls | Focus |
+|-------|----------|-------|
+| A.5 Organizational | 37 | Policies, roles, incident management, supplier relations |
+| A.6 People | 8 | Screening, training, termination, confidentiality |
+| A.7 Physical | 14 | Facility security, equipment, media |
+| A.8 Technological | 34 | Access control, cryptography, logging, SDLC, network security |
+| Clauses 4–10 | 30 | ISMS management system (context, leadership, planning, support, operation, performance, improvement) |
+
+<Tip>
+  Cloud-native organizations can typically mark A.7.1–A.7.9 and A.7.11–A.7.13 as "satisfied by cloud provider SOC 2" and focus physical security evidence on laptops, home offices, and mobile devices.
+</Tip>
+
+## Control tiering
+
+Not all 93 controls carry equal audit risk. This skill prioritizes by failure frequency:
+
+| Tier | Count | Treatment |
+|------|-------|-----------|
+| **Critical** | ~30 | Full assessment: evidence, interviews, observation |
+| **Relevant** | ~30 | Standard check: evidence review, spot-check |
+| **Checkbox** | ~33 | Verify policy exists or cloud provider covers it |
+
+## Workflow
+
+<Steps>
+  <Step title="Scope and context">
+    Before assessing any control:
+
+    1. Identify the **ISMS scope** — which systems, processes, locations, and people are in scope
+    2. Gather the **Statement of Applicability (SoA)** — which of the 93 Annex A controls apply
+    3. Review **previous audit findings** — what was flagged last time, and are corrective actions closed
+    4. Check **data freshness** — if using a monitoring dashboard, verify data is less than 7 days old
+  </Step>
+
+  <Step title="ISMS clause assessment (Clauses 4–10)">
+    Most organizations fail here — they treat the ISMS as documentation rather than a functioning management system.
+
+    | Clause | What auditors check |
+    |--------|---------------------|
+    | 5 (Leadership) | Signed security policy; named ISMS owner; evidence of management review |
+    | 6 (Planning) | Current risk assessment (< 12 months); risk assessment references the SoA |
+    | 7 (Support) | Competence matrix; current training records |
+    | 8 (Operation) | Risk treatment plan is being executed |
+    | 9 (Performance) | Metrics exist; internal audit completed; management review record |
+    | 10 (Improvement) | Nonconformities tracked; corrective actions implemented |
+
+    <Warning>
+      Auditors look for a connected chain: risk assessment → SoA → risk treatment plan → evidence of implementation → monitoring → management review → improvement. Any break in the chain is a nonconformity.
+    </Warning>
+  </Step>
+
+  <Step title="Annex A control assessment">
+    Work through controls by domain, starting with the Critical tier.
+
+    For each **Critical control**, check:
+    - Is there a documented policy or procedure?
+    - Is there evidence of implementation?
+    - Is there evidence of monitoring or review?
+
+    For each **Relevant control**, check:
+    - Is there evidence of implementation?
+    - Spot-check one or two items.
+
+    For each **Checkbox control**:
+    - Verify a policy exists or that the cloud provider's SOC 2 covers it.
+
+    Record each finding as: **Conformity**, **Minor nonconformity**, **Major nonconformity**, or **Observation**.
+  </Step>
+
+  <Step title="Evidence collection">
+    For each finding, collect supporting evidence:
+
+    1. **API exports** (preferred) — timestamped JSON/CSV from source systems
+    2. **Screenshots** — must include a visible system clock
+    3. **Interview notes** — summarize who said what and when
+    4. **Document review** — note document name, version, and date reviewed
+
+    Use the naming convention `{control_id}_{evidence_type}_{date}.{ext}`, for example `A.5.15_user-access-list_2026-02-28.json`.
+
+    For detailed collection commands, use the [ISO 27001 evidence collection](/compliance/iso-27001-evidence) skill.
+  </Step>
+
+  <Step title="Generate findings">
+    Document each nonconformity using this structure:
+
+    ```markdown
+    ## Finding: [Short title]
+
+    - **Control**: A.x.x
+    - **NIST reference**: [NIST control ID]
+    - **Severity**: Major / Minor / Observation
+    - **Description**: [What was found]
+    - **Evidence**: [What evidence supports the finding]
+    - **Root cause**: [Why the control failed]
+    - **Corrective action**: [Specific remediation steps]
+    - **Due date**: [Agreed timeline]
+    - **Owner**: [Person responsible]
+    ```
+
+    **Severity definitions:**
+    - **Major nonconformity** — control is missing or completely ineffective; audit failure risk
+    - **Minor nonconformity** — control exists but has gaps; must fix before next surveillance audit
+    - **Observation** — potential improvement; not required but recommended
+  </Step>
+
+  <Step title="Generate audit report">
+    Structure the final report as:
+
+    1. **Executive summary** — overall ISMS maturity, key findings, recommendation
+    2. **Scope** — what was audited and what was excluded
+    3. **Methodology** — controls assessed, evidence reviewed, people interviewed
+    4. **Findings** — grouped by domain, with severity and corrective actions
+    5. **Positive observations** — what is working well
+    6. **Conclusion** — readiness for external audit, recommended timeline
+  </Step>
+</Steps>
+
+## Top 10 controls that fail most often
+
+| # | Control | Common failure | Fix |
+|---|---------|---------------|-----|
+| 1 | A.5.15 | No periodic access review | Schedule quarterly reviews, export user lists |
+| 2 | A.8.8 | No vulnerability scanning | Deploy Dependabot/Snyk, schedule infrastructure scans |
+| 3 | A.5.24 | Incident response plan untested | Run a tabletop exercise, document results |
+| 4 | A.8.5 | MFA not enforced everywhere | Enable MFA on all production and admin accounts |
+| 5 | A.5.30 | No business continuity test | Run DR failover test, document RTO/RPO results |
+| 6 | A.8.15 | Audit logs not centralized | Ship logs to SIEM/CloudWatch/Stackdriver |
+| 7 | A.8.9 | No baseline configuration | Document server/container base images |
+| 8 | A.6.1 | Background checks incomplete | Verify all employees have completed screening |
+| 9 | A.8.32 | No change management process | Require PR reviews, document deployment process |
+| 10 | A.5.9 | Asset inventory incomplete | Export from cloud provider and endpoint management |
+
+## Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| Data is stale (> 7 days old) | Refresh from the monitoring dashboard or re-export from source systems |
+| Cannot determine which controls apply | Start with the SoA; if no SoA exists, use cloud-native scoping guidance above |
+| Too many findings to address before audit | Fix all Major nonconformities first, then Critical-tier Minors |
+| Evidence timestamps don't match audit period | Re-collect evidence within the audit window (typically 12 months) |
+| Cloud provider controls not documented | Request SOC 2 Type II report from provider; map their controls to your SoA |
+| Internal audit has never been done | Document that this is the first internal audit and plan for a regular cadence |
+
+## Attribution
+
+Audit procedures and control guidance developed with [Internal ISO Audit](https://internalisoaudit.com) — Hazel Castro, ISO 27001 Lead Auditor, 14+ years experience, 100+ audits completed.

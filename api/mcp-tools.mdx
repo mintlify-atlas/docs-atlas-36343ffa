@@ -1,0 +1,293 @@
+---
+title: "MCP tools"
+description: "Model Context Protocol tools exposed by the OpenAgreements hosted connector and local MCP packages."
+---
+
+OpenAgreements provides MCP (Model Context Protocol) tool servers that let AI assistants discover, inspect, and fill legal agreement templates. Tools are available through the hosted connector at `https://openagreements.ai/api/mcp` and through locally-installed npm packages.
+
+<Note>
+The hosted connector uses the **Streamable HTTP** MCP transport. Add it as a custom connector in Claude or another MCP-compatible client using the endpoint URL `https://openagreements.ai/api/mcp`.
+</Note>
+
+---
+
+## Hosted connector
+
+The hosted connector exposes three tools via JSON-RPC 2.0 over HTTP POST.
+
+### Endpoint
+
+```
+POST https://openagreements.ai/api/mcp
+Content-Type: application/json
+```
+
+The endpoint accepts standard JSON-RPC 2.0 messages with methods `initialize`, `tools/list`, `tools/call`, and `ping`.
+
+---
+
+### list_templates
+
+List all available legal agreement templates. Supports compact and full metadata modes.
+
+**Input schema**
+
+<ParamField path="mode" type="string">
+  Response detail level. One of `"compact"` or `"full"`. Defaults to `"full"`.
+</ParamField>
+
+**Returns (full mode)**
+
+```json
+{
+  "mode": "full",
+  "templates": [
+    {
+      "template_id": "common-paper-mutual-nda",
+      "name": "common-paper-mutual-nda",
+      "category": "general",
+      "description": "Common Paper Mutual NDA",
+      "license": "CC0-1.0",
+      "source_url": "https://commonpaper.com/...",
+      "source": "Common Paper",
+      "attribution_text": null,
+      "fields": [
+        {
+          "name": "party_1_name",
+          "type": "string",
+          "required": true,
+          "section": "Parties",
+          "description": "First party legal name",
+          "default": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Returns (compact mode)**
+
+```json
+{
+  "mode": "compact",
+  "templates": [
+    {
+      "template_id": "common-paper-mutual-nda",
+      "name": "common-paper-mutual-nda",
+      "field_count": 12
+    }
+  ]
+}
+```
+
+<Tip>
+Use `mode: "compact"` first for discovery, then call `get_template` to fetch full field definitions for a specific template.
+</Tip>
+
+---
+
+### get_template
+
+Fetch a single template definition with full field metadata.
+
+**Input schema**
+
+<ParamField path="template_id" type="string" required>
+  Template ID, e.g. `"common-paper-mutual-nda"`. See `list_templates` for available IDs.
+</ParamField>
+
+**Returns**
+
+```json
+{
+  "template": {
+    "template_id": "common-paper-mutual-nda",
+    "name": "common-paper-mutual-nda",
+    "category": "general",
+    "description": "Common Paper Mutual NDA",
+    "license": "CC0-1.0",
+    "source_url": "https://commonpaper.com/standards/mutual-nda/1.0",
+    "source": "Common Paper",
+    "attribution_text": null,
+    "fields": [ ... ]
+  }
+}
+```
+
+**Errors:** Returns `error_code: "TEMPLATE_NOT_FOUND"` when the template ID does not exist.
+
+---
+
+### fill_template
+
+Fill a legal agreement template with field values and return a download link for the filled DOCX. For recipe templates (e.g. NVCA documents), also generates a redline (track-changes) document.
+
+**Input schema**
+
+<ParamField path="template" type="string" required>
+  Template ID, e.g. `"common-paper-mutual-nda"`. Also accepts `template_id` as an alias.
+</ParamField>
+
+<ParamField path="values" type="object">
+  Field values to fill in the template. Keys are field names from `get_template`. Defaults to `{}`.
+</ParamField>
+
+<ParamField path="return_mode" type="string">
+  Artifact return mode. One of:
+  - `"url"` (default) — Returns a download URL.
+  - `"mcp_resource"` — Returns a resource URI (`oa://filled/<download_id>`) along with the download URL.
+</ParamField>
+
+<ParamField path="include_redline" type="boolean">
+  Generate a redline (track-changes) document comparing the filled output against the standard form. Only available for recipe templates. Defaults to `true`.
+</ParamField>
+
+<ParamField path="redline_base" type="string">
+  Base document for redline comparison. One of:
+  - `"source"` (default) — Raw standard form (before clean)
+  - `"clean"` — Cleaned intermediate (after clean, before patch)
+</ParamField>
+
+**Returns (url mode)**
+
+```json
+{
+  "download_url": "https://openagreements.ai/api/download?id=...",
+  "download_id": "<opaque-id>",
+  "expires_at": "2025-01-15T12:30:00.000Z",
+  "metadata": {
+    "name": "common-paper-mutual-nda",
+    "license": "CC0-1.0"
+  },
+  "return_mode": "url"
+}
+```
+
+**Returns (mcp_resource mode, with redline)**
+
+```json
+{
+  "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "download_url": "https://openagreements.ai/api/download?id=...",
+  "download_id": "<opaque-id>",
+  "expires_at": "2025-01-15T12:30:00.000Z",
+  "metadata": { ... },
+  "resource_uri": "oa://filled/<download-id>",
+  "return_mode": "mcp_resource",
+  "redline_download_url": "https://openagreements.ai/api/download?id=...",
+  "redline_download_id": "<opaque-id>",
+  "redline_expires_at": "2025-01-15T12:30:00.000Z",
+  "redline_stats": { ... }
+}
+```
+
+**Errors:**
+- `"TEMPLATE_NOT_FOUND"` — Template ID does not exist.
+- `"INVALID_ARGUMENT"` — Invalid `values` or other argument error.
+
+---
+
+## Download endpoint
+
+Filled documents are served via a separate download endpoint. Download IDs are opaque, signed tokens that expire after a TTL.
+
+```
+GET https://openagreements.ai/api/download?id=<download_id>
+```
+
+Returns the filled DOCX with:
+- `Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document`
+- `Content-Disposition: attachment; filename="<template-id>.docx"`
+
+**Error responses:**
+
+| Error code | HTTP status | Description |
+|------------|-------------|-------------|
+| `DOWNLOAD_ID_MISSING` | 400 | `id` query parameter missing |
+| `DOWNLOAD_ID_MALFORMED` | 400 | ID format is invalid |
+| `DOWNLOAD_SIGNATURE_INVALID` | 403 | ID signature does not match |
+| `DOWNLOAD_EXPIRED` | 410 | Download link has expired — regenerate |
+| `DOWNLOAD_NOT_FOUND` | 404 | Download ID not found |
+| `DOWNLOAD_RENDER_FAILED` | 500 | Template rendering failed |
+
+When the request includes `Accept: text/html`, error responses are returned as styled HTML pages suitable for browser display.
+
+---
+
+## JSON-RPC protocol
+
+The hosted endpoint implements a subset of JSON-RPC 2.0:
+
+| Method | Description |
+|--------|-------------|
+| `initialize` | Negotiate protocol version and get server capabilities |
+| `tools/list` | List available tools and their input schemas |
+| `tools/call` | Call a tool by name with arguments |
+| `ping` | Health check |
+
+**Example initialize request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2024-11-05",
+    "clientInfo": { "name": "my-client", "version": "1.0.0" }
+  }
+}
+```
+
+**Example tools/call request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "fill_template",
+    "arguments": {
+      "template": "common-paper-mutual-nda",
+      "values": {
+        "party_1_name": "Acme Corp",
+        "party_2_name": "Globex Inc"
+      }
+    }
+  }
+}
+```
+
+---
+
+## Tool response envelope
+
+All tool results are wrapped in a consistent envelope:
+
+**Success:**
+```json
+{
+  "ok": true,
+  "tool": "fill_template",
+  "result": { ... },
+  "rate_limit": { "limit": null, "remaining": null, "reset_at": null },
+  "auth": null
+}
+```
+
+**Error:**
+```json
+{
+  "ok": false,
+  "tool": "fill_template",
+  "error": {
+    "code": "TEMPLATE_NOT_FOUND",
+    "message": "Template not found: \"unknown-template\"",
+    "retriable": false
+  }
+}
+```
+
+Error codes: `TEMPLATE_NOT_FOUND`, `INVALID_ARGUMENT`, and others surfaced from the fill pipeline.
